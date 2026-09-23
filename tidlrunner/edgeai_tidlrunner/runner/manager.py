@@ -357,8 +357,8 @@ class PipelineManager(PipelineBase):
 
         # create a process for each task entry - this is required to ensure that each command runs in a separate process and is cleanedup proprely
         # this is especially important now, as we are using set_proper_environment instead of restart_with_proper_environment in start.py
-        for task_list in task_entries.values():
-            for task_entry in task_list:
+        for task_id, task_list in task_entries.items():
+            for task_entry_id, task_entry in enumerate(task_list):
                 proc_name = task_entry['proc_name']
                 proc_func = task_entry['proc_func']
                 proc_info = task_entry['proc_info']
@@ -366,6 +366,7 @@ class PipelineManager(PipelineBase):
                 # there are multiple commands given to be run back to back - running them on the same process can be problematic
                 # so we will run them using multiprocessing - using separate process for each sub-command
                 # this is useful for cases like 'compile,evaluate' or 'import,infer'
+                print(f'INFO: creating process for task ({task_id}:{task_entry_id}) - ', proc_name, proc_info, proc_env)
                 task_entry['proc_func'] = functools.partial(utils.ProcessWithQueue.create, proc_name, proc_func, proc_info, proc_env)
             #
         #
