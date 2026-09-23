@@ -317,6 +317,7 @@ class PipelineManager(PipelineBase):
 
         task_index = 0
         task_entries = {}
+        verbose = 0
         for model_key, model_command_list in model_command_dict.items():
             task_list = []
             for model_command_entry in model_command_list:
@@ -326,6 +327,7 @@ class PipelineManager(PipelineBase):
                 parallel_devices = command_kwargs['common.parallel_devices']
                 instance_timeout = command_kwargs.get('common.instance_timeout', None)
                 overall_timeout = command_kwargs.get('common.overall_timeout', None)
+                verbose = command_kwargs['common.verbose']
                 target_machine = command_kwargs['session.target_machine']
 
                 if command_kwargs['common.capture_log'] == bases.settings_base.CaptureLogModes.CAPTURE_LOG_MODE_ADAPTIVE:
@@ -366,7 +368,9 @@ class PipelineManager(PipelineBase):
                 # there are multiple commands given to be run back to back - running them on the same process can be problematic
                 # so we will run them using multiprocessing - using separate process for each sub-command
                 # this is useful for cases like 'compile,evaluate' or 'import,infer'
-                print(f'INFO: creating process for task ({task_id}:{task_entry_id}) - ', proc_name, proc_info, proc_env)
+                if verbose:
+                    print(f'INFO: creating process for task ({task_id}:{task_entry_id}) - ', proc_name, proc_info, proc_env)
+                #
                 task_entry['proc_func'] = functools.partial(utils.ProcessWithQueue.create, proc_name, proc_func, proc_info, proc_env)
             #
         #
