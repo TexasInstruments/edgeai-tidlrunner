@@ -318,9 +318,9 @@ class PipelineManager(PipelineBase):
         task_index = 0
         task_entries = {}
         verbose = 0
-        for model_key, model_command_list in model_command_dict.items():
+        for model_index, (model_key, model_command_list) in enumerate(model_command_dict.items()):
             task_list = []
-            for model_command_entry in model_command_list:
+            for model_command_entry_index, model_command_entry in enumerate(model_command_list):
                 command_key, pipeline_name, command_kwargs = model_command_entry
                 # while running multiple configs, it is better to use parallel processing
                 parallel_processes = command_kwargs['common.parallel_processes']
@@ -340,7 +340,7 @@ class PipelineManager(PipelineBase):
 
                 proc_env = None
                 if parallel_processes and parallel_devices is not None and parallel_devices > 0:
-                    parallel_devices_index = task_index % parallel_devices
+                    parallel_devices_index = model_index % parallel_devices
                     proc_env = dict()
                     proc_env['CUDA_VISIBLE_DEVICES'] = str(parallel_devices_index)
                     proc_env['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
