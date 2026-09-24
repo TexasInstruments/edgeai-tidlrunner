@@ -207,9 +207,13 @@ class BaseRuntimeWrapper:
         num_subgraphs = stats_dict.get('num_subgraphs', 0) or 0 # 0 if None
         self._infer_stats_sum['num_subgraphs'] = int(self._infer_stats_sum.get('num_subgraphs', 0) + num_subgraphs)
         if self.kwargs['target_machine'] == options.presets.TargetMachineType.TARGET_MACHINE_EVM:
-            self._infer_stats_sum['infer_time_core_ms'] = self._infer_stats_sum.get('infer_time_core_ms', 0) + stats_dict.get('core_time', 0) * options.presets.MILLI_CONST
-            self._infer_stats_sum['infer_time_subgraph_ms'] = self._infer_stats_sum.get('infer_time_subgraph_ms', 0) + stats_dict.get('subgraph_time', 0) * options.presets.MILLI_CONST
-            self._infer_stats_sum['ddr_transfer_mb'] = self._infer_stats_sum.get('ddr_transfer_mb', 0) + (stats_dict.get('read_total', 0) + stats_dict.get('write_total', 0)) / options.presets.MEGA_CONST
+            core_time = stats_dict.get('core_time', 0) or 0 # 0 if None
+            subgraph_time = stats_dict.get('subgraph_time', 0) or 0 # 0 if None
+            read_total = stats_dict.get('read_total', 0) or 0 # 0 if None
+            write_total = stats_dict.get('write_total', 0) or 0 # 0 if None
+            self._infer_stats_sum['infer_time_core_ms'] = self._infer_stats_sum.get('infer_time_core_ms', 0) + core_time * options.presets.MILLI_CONST
+            self._infer_stats_sum['infer_time_subgraph_ms'] = self._infer_stats_sum.get('infer_time_subgraph_ms', 0) + subgraph_time * options.presets.MILLI_CONST
+            self._infer_stats_sum['ddr_transfer_mb'] = self._infer_stats_sum.get('ddr_transfer_mb', 0) + (read_total + write_total) / options.presets.MEGA_CONST
         #
         for k, v in self._infer_stats_sum.items():
             self.infer_stats_dict[k] = self._infer_stats_sum[k] / self.infer_stats_dict['num_frames']
