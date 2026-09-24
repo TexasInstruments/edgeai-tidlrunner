@@ -116,10 +116,18 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         artifacts_folder = self.kwargs['artifacts_folder']
         if not os.path.exists(artifacts_folder):
             return False
-        
-        loaded_json = open(artifacts_folder + "/deploy_graph.json").read()
-        loaded_lib = tvm.runtime.load_module(artifacts_folder + "/deploy_lib.so","so")
-        loaded_params = bytearray(open(artifacts_folder + "/deploy_param.params", "rb").read())
+
+        target_machine = self.kwargs['target_machine']
+
+        def _artifact(name):
+            # prefer the machine-specific artifact; fall back to the plain name
+            # (e.g. artifacts produced by an older/compile-on-same-machine flow)
+            machine_path = os.path.join(artifacts_folder, f'{name}.{target_machine}')
+            return machine_path if os.path.exists(machine_path) else os.path.join(artifacts_folder, name)
+
+        loaded_json = open(_artifact('deploy_graph.json')).read()
+        loaded_lib = tvm.runtime.load_module(_artifact('deploy_lib.so'), "so")
+        loaded_params = bytearray(open(_artifact('deploy_param.params'), "rb").read())
         # create a runtime executor module
         sess = runtime.create(loaded_json, loaded_lib, tvm.cpu())
         sess.load_params(loaded_params)
@@ -268,13 +276,16 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
             model_path0 = model_path[0] if isinstance(model_path, (list,tuple)) else model_path
             model_type = self.kwargs.get('model_type',None) or os.path.splitext(model_path0)[1][1:]
             if model_type == 'onnx':
-                import onnxruntime
-                sess_options = onnxruntime.SessionOptions()
-                ep_list = ['CPUExecutionProvider']
-                interpreter = onnxruntime.InferenceSession(model_path0, providers=ep_list,
-                                provider_options=[{}], sess_options=sess_options)
-                input_details = super()._get_input_details_onnx(interpreter, input_details)
-                del interpreter
+                try:
+                    input_details = self._get_io_details_onnx_graph(model_path0, 'input')
+                except ImportError:
+                    import onnxruntime  # legacy fallback if onnx pkg unavailable
+                    sess_options = onnxruntime.SessionOptions()
+                    ep_list = ['CPUExecutionProvider']
+                    interpreter = onnxruntime.InferenceSession(model_path0, providers=ep_list,
+                                    provider_options=[{}], sess_options=sess_options)
+                    input_details = super()._get_input_details_onnx(interpreter, input_details)
+                    del interpreter
             elif model_type == 'tflite':
                 import tflite_runtime.interpreter as tflitert_interpreter
                 runtime_options_temp = copy.deepcopy(self.kwargs['runtime_options'])
@@ -299,13 +310,16 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
             model_path0 = model_path[0] if isinstance(model_path, (list,tuple)) else model_path
             model_type = self.kwargs.get('model_type',None) or os.path.splitext(model_path0)[1][1:]
             if model_type == 'onnx':
-                import onnxruntime
-                sess_options = onnxruntime.SessionOptions()
-                ep_list = ['CPUExecutionProvider']
-                interpreter = onnxruntime.InferenceSession(model_path0, providers=ep_list,
-                                provider_options=[{}], sess_options=sess_options)
-                output_details = super()._get_output_details_onnx(interpreter, output_details)
-                del interpreter
+                try:
+                    output_details = self._get_io_details_onnx_graph(model_path0, 'output')
+                except ImportError:
+                    import onnxruntime  # legacy fallback if onnx pkg unavailable
+                    sess_options = onnxruntime.SessionOptions()
+                    ep_list = ['CPUExecutionProvider']
+                    interpreter = onnxruntime.InferenceSession(model_path0, providers=ep_list,
+                                    provider_options=[{}], sess_options=sess_options)
+                    output_details = super()._get_output_details_onnx(interpreter, output_details)
+                    del interpreter
             elif model_type == 'tflite':
                 import tflite_runtime.interpreter as tflitert_interpreter
                 runtime_options_temp = copy.deepcopy(self.kwargs['runtime_options'])

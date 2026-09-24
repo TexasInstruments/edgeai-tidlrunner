@@ -116,6 +116,34 @@ class BaseRuntimeWrapper:
         #
         return output_details
 
+    def _onnx_type_str(self, elem_type):
+        import onnx
+        return f"tensor({onnx.TensorProto.DataType.Name(elem_type).lower()})"
+
+    def _get_io_details_onnx_graph(self, model_path, which):
+        import onnx
+        model = onnx.load(model_path)
+        graph = model.graph
+        initializer_names = {init.name for init in graph.initializer}
+        value_infos = graph.input if which == 'input' else graph.output
+        details = []
+        for value_info in value_infos:
+            if value_info.name in initializer_names:
+                continue
+            #
+            tensor_type = value_info.type.tensor_type
+            shape = []
+            for dim in tensor_type.shape.dim:
+                shape.append(dim.dim_value if dim.HasField('dim_value') else (dim.dim_param or None))
+            #
+            details.append({
+                'name': value_info.name,
+                'shape': shape,
+                'type': self._onnx_type_str(tensor_type.elem_type),
+            })
+        #
+        return details
+
     def _get_input_details_tflite(self, interpreter, input_details=None):
         if input_details is None:
             properties = {'name':'name', 'shape':'shape', 'dtype':'type', 'index':'index'}

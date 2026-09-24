@@ -224,6 +224,7 @@ COPY_SETTINGS_DEFAULT['commands.infer'] = COPY_SETTINGS_DEFAULT['commands.compil
 # accuracy requires label_path as well
 SETTINGS_DEFAULT['commands.evaluate'] = SETTINGS_DEFAULT['commands.compile'] | {
     'command': {'default': None, 'type': str, '_positional':True, 'metavar': 'evaluate', 'help': 'run evaluate command'},
+    'display_benchmark':        {'dest': 'common.display_benchmark', 'default': False, 'type': utils.str_to_bool, 'nargs': '?', 'const': True, 'metavar': 'value', '_gui':True, 'help': 'display benchmark statistics after inference on EVM'},
     'label_path':                         {'dest': 'dataloader.label_path', 'default':None, 'type':str, 'metavar':'path', 'help': 'path to ground truth labels for accuracy evaluation'},
     # increase number of frames for infer_accuracy
     'num_frames': {'dest': 'common.num_frames', 'default': 1000, 'type': int, 'metavar': 'value', 'help': 'number of frames to process for accuracy evaluation'},

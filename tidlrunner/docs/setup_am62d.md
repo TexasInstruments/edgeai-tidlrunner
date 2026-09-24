@@ -43,3 +43,50 @@ tidlrunner-cli evaluate \
   --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_g16_fixed_4sec_tvmrt_config.yaml \
   --target_device AM62D
 ```
+
+## 4. Running on the AM62D EVM target
+
+On the EVM itself (`/opt/edgeai-tidlrunner`, NFS-mapped from the host), setup is:
+
+```bash
+./devices/setup_runner_evm_am62d.sh
+```
+
+(The repo-root `setup_runner_evm.sh` is the generic/other-board script — e.g. AM62A —
+and is unaffected by anything below; use it instead if you're setting up an EVM other
+than AM62D.)
+
+`devices/setup_runner_evm_am62d.sh` creates (if missing) a venv at
+`$HOME/venv/tidlrunner` with `python3 -m venv --system-site-packages`, activates it,
+then:
+
+```bash
+pip3 install -e ./tidlrunner --no-deps
+pip3 install -r devices/requirements_evm_am62d.txt
+```
+
+The `--system-site-packages` flag matters: the AM62D Yocto image already ships a
+matched `numpy`/`scipy`/`cv2`/`tvm`/`onnxruntime-tidl`/`tidlruntime` stack in system
+Python (3.14) for TVM-RT + TIDL inference, and the venv inherits it instead of pip
+re-installing it.
+
+**Why `--no-deps` + a separate requirements file, instead of a normal
+`pip install .[some-extra]`.** AM62D only runs audio models (TVM-RT + TIDL, no vision
+models, no onnxruntime execution — `onnxruntime` is only opened lazily to read `.onnx`
+I/O shapes, via the pre-installed `onnxruntime-tidl`). The on-device path only actually
+imports `numpy`, `pyyaml`, `tqdm`, `colorama`, `wurlitzer`, `librosa`, `soundfile`,
+`scipy` — listed in `devices/requirements_evm_am62d.txt`. But `tidlrunner`'s shared base
+`dependencies` (in `tidlrunner/pyproject.toml`) unconditionally pin `numpy<2` and pull
+in `onnx`/`opencv-python-headless`/`pycocotools`/`tflite`/etc. (needed by other
+boards/PC, not by AM62D), and pyproject.toml extras only ever _add_ to that base — they
+can't remove from it, so no extra can avoid resolving those pins. `numpy<2` in
+particular fights the pre-installed numpy 2.4.3 (whose matching `cv2` build is 4.13.0,
+built for numpy 2.x) — pip tries to downgrade to numpy 1.26.4 to satisfy the pin, but no
+`cp314` wheel exists for any numpy 1.x release (Python 3.14 postdates the 1.x line), so
+it falls back to compiling from source, which is what made setup so slow. `--no-deps`
+skips resolving the base list entirely; the plain requirements file then installs just
+the small unconstrained list AM62D actually needs, with no dependency on
+`tidlrunner/pyproject.toml`'s structure. Those pins stay fully untouched in
+`pyproject.toml` — the older **AM62A** board (whose system `cv2` needs `numpy<2`) and
+PC installs still get them via the generic `evm`/`pc` extras and the repo-root
+`setup_runner_evm.sh`.

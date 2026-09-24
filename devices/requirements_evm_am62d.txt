@@ -1,0 +1,26 @@
+# AM62D EVM on-device runtime deps (audio-only: TVM-RT + TIDL). Installed
+# unconstrained via devices/setup_runner_evm_am62d.sh, alongside
+# `pip install -e tidlrunner --no-deps` (which deliberately skips
+# tidlrunner's base `dependencies` in tidlrunner/pyproject.toml — those
+# unconditionally pin numpy<2 and pull in opencv-python-headless/
+# pycocotools/tflite/etc. for other boards/PC, none of which AM62D needs or
+# has cp314/aarch64 wheels for).
+#
+# `onnx` is listed explicitly (rather than left to the pyproject.toml base
+# deps) so basert_wrapper._get_io_details_onnx_graph can read model I/O
+# shapes directly from the .onnx graph, avoiding the broken
+# onnxruntime-tidl fallback and letting configs use input_details/
+# output_details: null instead of hardcoded shapes. Wheels exist for
+# cp314/aarch64 (onnx, ml_dtypes, protobuf all ship abi3/cp314 wheels).
+#
+# Keep in sync with what tidlrunner/edgeai_tidlrunner actually imports on the
+# AM62D infer/evaluate (tvmrt) code path. See tidlrunner/docs/setup_am62d.md.
+numpy
+pyyaml
+tqdm
+colorama
+wurlitzer
+librosa
+soundfile
+scipy
+onnx
