@@ -39,13 +39,18 @@ from .common_.compile_base import CompileModelBase
 
 # Runtimes supported by Model Inspector (ONNX-based only for now).
 # TFLite and other formats are skipped — data_extractor only handles ONNX.
-_INSPECTOR_SUPPORTED_SESSIONS = ('onnxrt',)
+_INSPECTOR_SUPPORTED_SESSIONS = ('onnxrt','tvmrt')
 
 
 def _is_inspector_supported(settings):
     """Return True if the model session type is supported by Model Inspector."""
     session_name = settings.get('session', {}).get('name', '')
     return session_name in _INSPECTOR_SUPPORTED_SESSIONS
+
+
+def _is_inspector_enabled(settings):
+    """Return False if --no_inspector was passed, to skip generation/updates entirely."""
+    return not settings.get('common', {}).get('no_inspector', False)
 
 
 class GenerateModelInspectorJSON(CompileModelBase):
@@ -66,6 +71,10 @@ class GenerateModelInspectorJSON(CompileModelBase):
         print(f'INFO: Model Inspector - {__file__}')
 
     def _run(self):
+        if not _is_inspector_enabled(self.settings):
+            print(f'INFO: Model Inspector - skipping JSON generation (--no_inspector)')
+            return
+
         if not _is_inspector_supported(self.settings):
             print(f'INFO: Model Inspector - skipping JSON generation (unsupported session type)')
             return
@@ -105,6 +114,10 @@ class GenerateModelInspectorHTML(CompileModelBase):
         print(f'INFO: Model Inspector - {__file__}')
 
     def _run(self):
+        if not _is_inspector_enabled(self.settings):
+            print(f'INFO: Model Inspector - skipping HTML generation (--no_inspector)')
+            return
+
         if not _is_inspector_supported(self.settings):
             print(f'INFO: Model Inspector - skipping HTML generation (unsupported session type)')
             return
@@ -151,6 +164,9 @@ class UpdateModelInspectorEVMPerfJSON(CompileModelBase):
         print(f'INFO: Model Inspector EVM Perf JSON - {__file__}')
 
     def _run(self):
+        if not _is_inspector_enabled(self.settings):
+            return
+
         try:
             from ....rtwrapper.core import presets
             target_machine = self.settings.get('session', {}).get('target_machine')
@@ -197,6 +213,9 @@ class UpdateModelInspectorEVMAccuracyJSON(CompileModelBase):
         print(f'INFO: Model Inspector EVM Accuracy - {__file__}')
 
     def _run(self):
+        if not _is_inspector_enabled(self.settings):
+            return
+
         try:
             from ....rtwrapper.core import presets
             target_machine = self.settings.get('session', {}).get('target_machine')

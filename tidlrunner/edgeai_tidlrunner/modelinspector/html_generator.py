@@ -1225,7 +1225,9 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                             'total_usage': mem.get('total_kb') or 0,
                         })
 
-            # Use loaded metrics from Excel if available, otherwise use metrics from JSON
+            # Use loaded metrics from Excel (analyze.xlsx) if available.
+            # Default metrics from performance.accuracy are all zeros — not real data.
+            # Only populate metrics_data when we have real metrics from analyze.xlsx.
             # loaded_metrics keys are numeric strings like '0'; sg_id is like 'tidl_0'
             sg_num_str = ''.join(filter(str.isdigit, sg_id)) or '0'
             metrics_source = loaded_metrics.get(sg_num_str) or loaded_metrics.get(sg_id)
@@ -1249,8 +1251,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                         logger.debug(f"  Skipping corrupted metrics for layer {entry.get('tidl_layer_id')} "
                               f"({entry.get('onnx_layer')})")
                 metrics_data[sg_id] = clean
-            elif metrics_list:
-                metrics_data[sg_id] = metrics_list
+            # else: do NOT use metrics_list (default zeros from performance.accuracy)
 
             if cycles_list:
                 cycles_data[sg_id] = cycles_list

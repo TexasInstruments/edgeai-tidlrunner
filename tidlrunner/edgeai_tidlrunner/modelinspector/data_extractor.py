@@ -3227,18 +3227,21 @@ def load_proctime_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
 
                 for row in reader:
                     try:
-                        layer_num = int(row[' lyrNum '].strip())
-                        layer_type = row[' LyrType'].strip()
-                        proctime_str = row['procTime(us)'].strip()
-
-                        proctime = float(proctime_str) if proctime_str else 0.0
+                        lyr_num = row.get(' lyrNum ')
+                        lyr_type = row.get(' LyrType')
+                        proc_str = row.get('procTime(us)')
+                        if not lyr_num or not lyr_type or proc_str is None:
+                            continue
+                        layer_num = int(lyr_num.strip())
+                        layer_type = lyr_type.strip()
+                        proctime = float(proc_str.strip()) if proc_str.strip() else 0.0
 
                         layer_data.append({
                             'layer_num': layer_num,
                             'layer_type': layer_type,
                             'proctime': proctime
                         })
-                    except (ValueError, KeyError) as e:
+                    except (ValueError, KeyError, AttributeError) as e:
                         continue
 
                 if layer_data:
@@ -3295,22 +3298,30 @@ def load_cycles_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
 
                 for row in reader:
                     try:
-                        layer_num = int(row[' lyrNum '].strip())
-                        layer_type = row[' LyrType'].strip()
-                        kernel_only_cycles_str = row['kernelOnlyCycles'].strip()
-                        core_loop_cycles_str = row['coreLoopCycles'].strip()
+                        lyr_num = row.get(' lyrNum ')
+                        lyr_type = row.get(' LyrType')
+                        if not lyr_num or not lyr_type:
+                            continue
+                        layer_num = int(lyr_num.strip())
+                        layer_type = lyr_type.strip()
 
-                        kernel_only_cycles = float(kernel_only_cycles_str) if kernel_only_cycles_str else 0.0
-                        core_loop_cycles = float(core_loop_cycles_str) if core_loop_cycles_str else 0.0
+                        kc_str = row.get('kernelOnlyCycles')
+                        cc_str = row.get('coreLoopCycles')
+                        lc_str = row.get('LayerCycles')
+                        if kc_str is None or cc_str is None:
+                            continue
+                        kernel_only_cycles = float(kc_str.strip()) if kc_str.strip() else 0.0
+                        core_loop_cycles = float(cc_str.strip()) if cc_str.strip() else 0.0
+                        layer_cycles = float(lc_str.strip()) if lc_str and lc_str.strip() else 0.0
 
-                        layer_cycles_str = row.get('LayerCycles', '0').strip()
                         # CSV header has typo 'IOcyles' with leading spaces
                         io_cycles_str = '0'
                         for key in row:
                             if 'IOcyles' in key or 'IOcycles' in key:
-                                io_cycles_str = row[key].strip()
+                                val = row.get(key)
+                                if val is not None:
+                                    io_cycles_str = val.strip()
                                 break
-                        layer_cycles = float(layer_cycles_str) if layer_cycles_str else 0.0
                         io_cycles = float(io_cycles_str) if io_cycles_str else 0.0
 
                         layer_data.append({
@@ -3321,7 +3332,7 @@ def load_cycles_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
                             'layerCycles': layer_cycles,
                             'ioCycles': io_cycles
                         })
-                    except (ValueError, KeyError) as e:
+                    except (ValueError, KeyError, AttributeError) as e:
                         continue
 
                 if layer_data:
@@ -3378,16 +3389,30 @@ def load_memory_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
 
                 for row in reader:
                     try:
-                        layer_num = int(row[' lyrNum '].strip())
-                        layer_type = row[' LyrType'].strip()
+                        lyr_num = row.get(' lyrNum ')
+                        lyr_type = row.get(' LyrType')
+                        if not lyr_num or not lyr_type:
+                            continue
+                        layer_num = int(lyr_num.strip())
+                        layer_type = lyr_type.strip()
 
-                        in_vol = float(row['inVol(KB)'].strip()) if row['inVol(KB)'].strip() else 0.0
-                        out_vol = float(row['outVol(KB)'].strip()) if row['outVol(KB)'].strip() else 0.0
-                        wt_vol = float(row['wtVol(KB)'].strip()) if row['wtVol(KB)'].strip() else 0.0
+                        in_vol_str = row.get('inVol(KB)')
+                        out_vol_str = row.get('outVol(KB)')
+                        wt_vol_str = row.get('wtVol(KB)')
+                        dst_mem_in = row.get(' dstMem-IN')
+                        dst_mem_out = row.get('dstMem-OUT')
+                        dst_mem_wt = row.get(' dstMem-WT')
+                        if (in_vol_str is None or out_vol_str is None or wt_vol_str is None or
+                            dst_mem_in is None or dst_mem_out is None or dst_mem_wt is None):
+                            continue
 
-                        dst_mem_in = row[' dstMem-IN'].strip()
-                        dst_mem_out = row['dstMem-OUT'].strip()
-                        dst_mem_wt = row[' dstMem-WT'].strip()
+                        in_vol = float(in_vol_str.strip()) if in_vol_str.strip() else 0.0
+                        out_vol = float(out_vol_str.strip()) if out_vol_str.strip() else 0.0
+                        wt_vol = float(wt_vol_str.strip()) if wt_vol_str.strip() else 0.0
+
+                        dst_mem_in = dst_mem_in.strip()
+                        dst_mem_out = dst_mem_out.strip()
+                        dst_mem_wt = dst_mem_wt.strip()
 
                         msmc_usage = 0.0
                         ddr_usage = 0.0
@@ -3406,7 +3431,7 @@ def load_memory_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
                             'ddr_usage': ddr_usage,
                             'total_usage': msmc_usage + ddr_usage
                         })
-                    except (ValueError, KeyError) as e:
+                    except (ValueError, KeyError, AttributeError) as e:
                         continue
 
                 if layer_data:
