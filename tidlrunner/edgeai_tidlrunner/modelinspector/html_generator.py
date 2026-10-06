@@ -26,6 +26,7 @@ import re
 import gzip
 import base64
 import logging
+import numpy as np
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 
@@ -438,11 +439,13 @@ def load_activation_data_from_model_dir(model_dir: str, tidl_data: Dict) -> Dict
                 layer_data = parser.process_layer(sg_num, str(layer_idx))
 
                 if layer_data:
-                    # Key uses numeric sg_num so template can look up by numeric subgraph ID
+                    # Key uses the full subgraph id (not the numeric sg_num used for the file
+                    # lookup above) so it can't collide with another subgraph's id that happens
+                    # to reduce to the same digits -- matches the frontend/embedded-JSON scheme.
                     if onnx_node_idx is not None:
-                        activation_key = f"{sg_num}_{onnx_node_idx}"
+                        activation_key = f"{subgraph_id}_{onnx_node_idx}"
                     else:
-                        activation_key = f"{sg_num}_{layer_idx}"
+                        activation_key = f"{subgraph_id}_{layer_idx}"
                     activation_data[activation_key] = layer_data
                     layers_loaded += 1
 
@@ -631,6 +634,46 @@ def _has_activation_data(layer: dict) -> bool:
     if isinstance(layer_bin, dict) and layer_bin.get('tidl'):
         return True
     return False
+
+
+_DATA_EXTRACTOR = None
+
+
+def _load_data_extractor():
+    global _DATA_EXTRACTOR
+    if _DATA_EXTRACTOR is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("data_extractor", os.path.join(os.path.dirname(__file__), "data_extractor.py"))
+        _DATA_EXTRACTOR = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_DATA_EXTRACTOR)
+    return _DATA_EXTRACTOR
+
+
+def _layer_act_metrics(layer: Dict[str, Any], run_dir: str) -> Optional[Dict[str, float]]:
+    """Metrics for one layer taken from the JSON (activation_data.metrics); if absent,
+    computed from the tidl/notidl bin files listed in activation_data.bin_files."""
+    act = layer.get('activation_data') or {}
+    if act.get('metrics'):
+        return act['metrics']
+    bins = layer.get('bin_files') or act.get('bin_files') or {}
+    if not (isinstance(bins, dict) and bins.get('tidl') and bins.get('notidl')):
+        return None
+    paths = []
+    for p in (bins['tidl'], bins['notidl']):
+        tail = p.split(os.path.basename(run_dir) + os.sep, 1)[-1]
+        found = next((c for c in (p, os.path.join(run_dir, p), os.path.join(run_dir, tail)) if os.path.isfile(c)), None)
+        if not found:
+            return None
+        paths.append(found)
+    try:
+        de = _load_data_extractor()
+        tidl_data, notidl_data = (np.fromfile(f, dtype=np.float32) for f in paths)
+        if tidl_data.size != notidl_data.size or tidl_data.size == 0:
+            return None
+        return de.ActivationDataParser._tensor_metrics(notidl_data, tidl_data)
+    except Exception as e:
+        logger.debug(f"  Could not compute metrics from bin files: {e}")
+        return None
 
 
 def generate_html(json_data: Dict[str, Any], template_path: str, output_path: str, activations_data: Dict[str, Any] = None, json_path: str = None):
@@ -1080,6 +1123,23 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                 'performance_source': subgraph_info.get('performance_source', 'pc_simulation'),
             }
 
+    # ONNX nodes that TIDL fused into a neighbouring layer (e.g. Sigmoid/Mul/BatchNorm around a
+    # Conv) are never listed in any layer's onnx_mapping, but the compiler's runtime_assignment
+    # still names the subgraph that owns them. Attach them to that subgraph so they are not
+    # reported as unmapped.
+    _claimed = {o['name'] for sg in tidl_data.values() for o in sg.get('onnx_nodes', [])}
+    for sg in tidl_data.values():
+        for gn in sg.get('graph_nodes', []):
+            _claimed.update(gn.get('layer_data', {}).get('onnx_node_names', []))
+    for layer_name, layer_info in onnx_layers.items():
+        owner = (layer_info.get('runtime_assignment') or {}).get('subgraph_name')
+        if layer_name not in _claimed and owner in tidl_data:
+            tidl_data[owner]['onnx_nodes'].append({
+                'name': layer_name,
+                'type': layer_info.get('type', 'Unknown'),
+                'runtime_assignment': layer_info.get('runtime_assignment', {}),
+            })
+
     # Extract performance and metrics data from unified schema
     logger.debug("\nExtracting performance and metrics data...")
     if True:  # Always process as unified schema
@@ -1107,17 +1167,14 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                 logger.debug(f"  Using activation data embedded in JSON")
                 activation_data = {}
                 for sgId, sgData in json_data['runtime'].get('subgraphs', {}).items():
-                    if not sgId.startswith('tidl_'):
-                        continue
-                    try:
-                        sg_num = int(sgId[len('tidl_'):])
-                    except ValueError:
-                        continue
+                    # Full subgraph id, not a digit projection of it -- "tidl_2" and
+                    # "tvmgen_default_fused_nn_conv2d_add" both reduce to digit "2" and would
+                    # collide and silently overwrite each other's activation data.
                     for layer in sgData.get('layers', []):
                         layer_idx = layer.get('layer_index') or layer.get('layer_id')
                         if layer_idx is None:
                             continue
-                        act_key = f'{sg_num}_{layer_idx}'
+                        act_key = f'{sgId}_{layer_idx}'
                         if 'activation_data' in layer:
                             activation_data[act_key] = layer['activation_data']
                 logger.debug(f"  Extracted {len(activation_data)} layers with activation data")
@@ -1129,6 +1186,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
             # Always load metrics from analyze.xlsx regardless
             loaded_metrics = load_metrics_from_model_dir(model_dir) if os.path.exists(model_dir) else {}
 
+        run_dir = os.path.dirname(os.path.dirname(os.path.abspath(json_path or output_path)))
         metrics_data = {}
         cycles_data = {}
         memory_data = {}
@@ -1136,9 +1194,10 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
         tidl_subgraphs_raw = json_data['runtime'].get('subgraphs', {})
         for subgraph_id, subgraph_info in tidl_subgraphs_raw.items():
             sg_id = str(subgraph_id)
-            # Numeric-only subgraph ID for activation key (template uses e.g. "0_3" not "tidl_0_3")
-            sg_num = ''.join(c for c in str(subgraph_id) if c.isdigit()) or '0'
             metrics_list = []
+            act_metrics_list = []
+            has_xlsx_metrics = bool((loaded_metrics.get(''.join(filter(str.isdigit, sg_id)) or '0') if sg_id.startswith('tidl_') else None)
+                                    or loaded_metrics.get(sg_id))
             cycles_list = []
             memory_list = []
 
@@ -1164,8 +1223,9 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                     has_bin_files = bool(layer_bin_files.get('tidl') if isinstance(layer_bin_files, dict) else False)
 
                     if has_real_data or has_bin_files:
-                        # Key: {numeric_subgraph}_{layer_id} — matches data_extractor embedding
-                        activation_key = f"{sg_num}_{layer_id}"
+                        # Key: {subgraph_id}_{layer_id} — full id, matches the has_embedded
+                        # extraction above and the frontend's activationKey (no digit collisions).
+                        activation_key = f"{sg_id}_{layer_id}"
                         activation_data[activation_key] = layer_activation_data
                         if has_bin_files:
                             tidl_bin = layer_bin_files.get('tidl', 'N/A') if isinstance(layer_bin_files, dict) else 'N/A'
@@ -1192,6 +1252,20 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                     if 'snr_db' in metrics:
                         metrics_entry['snr_db'] = metrics['snr_db']
                     metrics_list.append(metrics_entry)
+
+                if not has_xlsx_metrics and layer_type not in ('TIDL_DataLayer', 'TIDL_DataConvertLayer'):
+                    am = _layer_act_metrics(tidl_layer, run_dir)
+                    if am:
+                        act_metrics_list.append({
+                            'subgraph': sg_id,
+                            'tidl_layer_id': layer_id,
+                            'onnx_layer': layer_name,
+                            'snr_db': am.get('snr_db', 0),
+                            'mean_abs_diff': am.get('mae', 0),
+                            'mean_abs_rel_diff': am.get('mae_relative', 0),
+                            'median_abs_diff': am.get('median_abs_diff', 0),
+                            'max_abs_diff': am.get('max_abs_diff', 0),
+                        })
 
                 # Performance data
                 if tidl_layer.get('performance'):
@@ -1230,7 +1304,8 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
             # Only populate metrics_data when we have real metrics from analyze.xlsx.
             # loaded_metrics keys are numeric strings like '0'; sg_id is like 'tidl_0'
             sg_num_str = ''.join(filter(str.isdigit, sg_id)) or '0'
-            metrics_source = loaded_metrics.get(sg_num_str) or loaded_metrics.get(sg_id)
+            metrics_source = loaded_metrics.get(sg_num_str) if sg_id.startswith('tidl_') else None
+            metrics_source = metrics_source or loaded_metrics.get(sg_id) or act_metrics_list
             if metrics_source:
                 # Filter out corrupted entries where metric values are extreme/infinite
                 # (can happen for layers like GlobalAveragePool with bad activation data)
@@ -1261,12 +1336,9 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
         # Config data from metadata and subgraphs
         metadata = json_data.get('metadata', {})
         tidl_subgraphs_raw = json_data['runtime'].get('subgraphs', {})
-        # Get target_device and tensor_bits from first subgraph (same across all).
-        # TVM-side subgraph stubs don't carry target_device at all, and some TIDL
-        # subgraphs report it literally as the string "Unknown" — in both cases
-        # fall back to AM62D, the actual target for this pipeline.
-        first_sg = next(iter(tidl_subgraphs_raw.values()), {})
-        target_device = next(
+        # target_device moved to metadata (single device per compile).
+        # Fallback to subgraph-level for backward compat with old JSONs.
+        target_device = metadata.get('target_device') or next(
             (sg.get('target_device') for sg in tidl_subgraphs_raw.values()
              if sg.get('target_device') and sg.get('target_device') != 'Unknown'),
             'AM62D'

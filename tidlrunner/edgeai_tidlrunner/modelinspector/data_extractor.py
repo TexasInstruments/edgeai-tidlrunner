@@ -105,7 +105,13 @@ class ActivationDataParser:
         self.data_cache = {}
         self.layer_to_onnx_node = {}  # Maps (subgraph_id, layer_index) -> onnx_node_index
 
+        # Genuine TVM-native layers (tvmgen_* subgraphs) are not described by any layer_info.txt
+        # (that only covers TIDL layers), so they get their own mapping, keyed by the sanitized
+        # ONNX output tensor name that TVM embeds in its trace filenames.
+        self.tvm_native_mapping = {}
+
         self._load_from_layer_info()
+        self._load_tvm_native_traces()
 
         # Build layer_index to onnx_node_index mapping (lightweight, just IDs)
         if tidl_data:
@@ -210,13 +216,13 @@ class ActivationDataParser:
         return None
 
     def _find_tidl_traces(self) -> Optional[str]:
-        """Find TIDL traces directory — checks both tidl/ and tidl32/"""
+        """Find TIDL traces directory — checks tidl/, tidl32/, tvm/, tvm32/"""
         import glob
-        for subdir in ['tidl', 'tidl32']:
+        for subdir in ['tidl', 'tidl32', 'tvm', 'tvm32']:
             pattern = os.path.join(self.model_dir, f'{subdir}/traces_/{self.frame_idx}')
             matches = glob.glob(pattern, recursive=False)
             if matches:
-                logger.debug(f"  Found TIDL traces in {subdir}/traces_/{self.frame_idx}")
+                logger.debug(f"  Found traces in {subdir}/traces_/{self.frame_idx}")
                 return matches[0]
         return None
 
@@ -235,14 +241,101 @@ class ActivationDataParser:
         return None
 
     def _build_tidl_path(self, tidl_dir: str, subgraph_id: int, tidl_layer_id: str) -> Optional[str]:
-        """Build path to TIDL trace file"""
+        """Build path to a TIDL / TIDL-delegated float trace file.
+
+        Two real naming conventions, both confirmed against moved trace files:
+          onnxrt: tidl_trace_subgraph_<sg>_<id>_..._float.bin
+          tvmrt : tidl_subgraph_<sg>_trace_<id>_..._float.bin
+        Genuine TVM-native traces are handled by _load_tvm_native_traces instead.
+        """
         import glob
-
         tidl_id_padded = tidl_layer_id.zfill(4)
-        pattern = os.path.join(tidl_dir, f"tidl_trace_subgraph_{subgraph_id}_{tidl_id_padded}_*_float.bin")
-        matches = glob.glob(pattern)
+        for pattern in (f"tidl_trace_subgraph_{subgraph_id}_{tidl_id_padded}_*_float.bin",
+                        f"tidl_subgraph_{subgraph_id}_trace_{tidl_id_padded}_*_float.bin"):
+            matches = glob.glob(os.path.join(tidl_dir, pattern))
+            if matches:
+                return matches[0]
+        return None
 
-        return matches[0] if matches else None
+    @staticmethod
+    def sanitize_tvm_name(name: str) -> str:
+        """ONNX tensor name -> the form TVM uses inside its trace filenames."""
+        return name.replace("/", "_").replace(".", "_")
+
+    def _find_tvm_native_traces_dir(self) -> Optional[str]:
+        """tvm/ (paired with the 8-bit TIDL run) is preferred; tvm32/ is the fallback."""
+        import glob
+        for subdir in ['tvm', 'tvm32']:
+            matches = glob.glob(os.path.join(self.model_dir, f'{subdir}/traces_/{self.frame_idx}'))
+            if matches:
+                return matches[0]
+        return None
+
+    def _load_tvm_native_traces(self):
+        """Pair TVM-native per-layer traces with the ONNX reference outputs.
+
+        TVM writes tvm_trace_c7xgraph_<sanitized ONNX output tensor name>_out0.bin, e.g. tensor
+        '/conv1/conv1/Conv_output_0' -> tvm_trace_c7xgraph__conv1_conv1_Conv_output_0_out0.bin.
+        """
+        notidl_dir = self._find_notidl_outputs()
+        tvm_dir = self._find_tvm_native_traces_dir()
+        if not notidl_dir or not tvm_dir:
+            return
+        prefix, suffix = "tvm_trace_c7xgraph_", "_out0.bin"
+        reference = {self.sanitize_tvm_name(os.path.splitext(f)[0]): os.path.join(notidl_dir, f)
+                     for f in os.listdir(notidl_dir) if f.endswith('.bin')}
+        for trace_file in sorted(os.listdir(tvm_dir)):
+            if not (trace_file.startswith(prefix) and trace_file.endswith(suffix)):
+                continue
+            key = trace_file[len(prefix):-len(suffix)]
+            if key in reference:
+                self.tvm_native_mapping[key] = {
+                    'notidl': reference[key],
+                    'tidl': os.path.join(tvm_dir, trace_file),
+                    'onnx_name': key,
+                }
+        logger.debug(f"  Paired {len(self.tvm_native_mapping)} TVM-native traces with ONNX outputs")
+
+    @staticmethod
+    def _tensor_metrics(notidl_data: np.ndarray, tidl_data: np.ndarray) -> Dict[str, float]:
+        """Same definitions as the SNR/MAE columns InferAnalyzeFinal writes to analyze.xlsx."""
+        delta = notidl_data - tidl_data
+        abs_delta = np.abs(delta)
+        signal_power = float(np.mean(notidl_data ** 2))
+        noise_power = float(np.mean(delta ** 2))
+        if noise_power == 0:
+            snr_db = 100.0
+        elif signal_power == 0:
+            snr_db = -100.0
+        else:
+            snr_db = float(np.clip(10 * np.log10(signal_power / noise_power), -100.0, 100.0))
+        return {
+            'snr_db': snr_db,
+            'mae': float(np.mean(abs_delta)),
+            'median_abs_diff': float(np.median(abs_delta)),
+            'max_abs_diff': float(np.max(abs_delta)),
+        }
+
+    def process_tvm_native_layers(self) -> Dict[str, Any]:
+        """Histogram/scatter/metrics for every paired TVM-native layer, keyed by sanitized name."""
+        results = {}
+        for key, paths in self.tvm_native_mapping.items():
+            notidl_data = self._load_bin_file(paths['notidl'])
+            tvm_data = self._load_bin_file(paths['tidl'])
+            if notidl_data is None or tvm_data is None or len(notidl_data) != len(tvm_data):
+                continue
+            try:
+                results[key] = {
+                    'histogram': self._generate_histogram_json(notidl_data, tvm_data),
+                    'scatter': self._generate_scatter_plot_d3(notidl_data, tvm_data),
+                    'metrics': self._tensor_metrics(notidl_data, tvm_data),
+                    'bin_files': {'tidl': paths['tidl'], 'notidl': paths['notidl']},
+                }
+            except Exception as e:
+                logger.debug(f"  Error processing TVM-native layer {key}: {e}")
+            self.data_cache.pop(paths['notidl'], None)
+            self.data_cache.pop(paths['tidl'], None)
+        return results
 
     def _load_bin_file(self, bin_path: str) -> Optional[np.ndarray]:
         """Load binary file with caching"""
@@ -475,11 +568,13 @@ class ActivationDataParser:
             traceback.print_exc()
             return None
 
+        metrics = self._tensor_metrics(notidl_data, tidl_data)
         del notidl_data, tidl_data
 
         return {
             'histogram': histogram_data,
             'scatter': scatter_data,
+            'metrics': metrics,
             'bin_files': {
                 'tidl': tidl_path,
                 'notidl': notidl_path
@@ -1685,11 +1780,19 @@ class GraphVizParser:
     def __init__(self, filepath: str):
         self.filepath = filepath
 
-    def parse(self) -> Dict[int, Dict[str, Any]]:
-        """Parse graphvizInfo.txt and extract support status"""
+    def parse(self, subgraph_id: int = None) -> Dict[int, Dict[str, Any]]:
+        """Parse graphvizInfo.txt and extract support status.
+
+        Args:
+            subgraph_id: If provided, adds 'tidl_subgraph' = f'tidl_{subgraph_id}' to each node.
+                        If None (default), leaves tidl_subgraph empty since graphvizInfo.txt
+                        is global for the model and doesn't contain per-subgraph tags.
+        """
         node_support = {}
 
         logger.debug(f"Parsing graphvizInfo.txt: {self.filepath}")
+
+        subgraph_name = f'tidl_{subgraph_id}' if subgraph_id is not None else ''
 
         with open(self.filepath, 'r', encoding='utf-8') as f:
             for line in f:
@@ -1726,7 +1829,8 @@ class GraphVizParser:
                         'supported': is_supported,
                         'diagInfo': diag_info,
                         'node_name': node_name,
-                        'node_type': node_type
+                        'node_type': node_type,
+                        'tidl_subgraph': subgraph_name
                     }
 
                 except (ValueError, IndexError) as e:
@@ -2686,27 +2790,9 @@ def discover_files_from_workdir(model_dir_path: str) -> Dict[str, str]:
         discovered['graphviz'] = graphviz_files[0]
         logger.debug(f"[FOUND] graphvizInfo: {os.path.relpath(discovered['graphviz'])}")
     else:
-        # graphvizInfo.txt doesn't exist when TIDL layers are delegated
-        # sub-pieces of a TVM compile — TVM's import step never emits it.
-        # Fall back to a "diag_info" list inside a nearby model_inspector
-        # JSON (e.g. artifacts/model_inspector_tvm/model_inspector.json),
-        # which records the same per-node TIDL-offload info in a
-        # different shape (see DiagInfoParser).
-        diag_info_json = None
-        for candidate in glob.glob(os.path.join(model_dir_path, 'artifacts/*/*.json')):
-            try:
-                with open(candidate, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                if isinstance(data, dict) and 'diag_info' in data:
-                    diag_info_json = candidate
-                    break
-            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-                continue
-        if diag_info_json:
-            discovered['diag_info_json'] = diag_info_json
-            logger.debug(f"[FOUND] diag_info fallback (graphvizInfo.txt substitute): {os.path.relpath(diag_info_json)}")
-        else:
-            logger.debug("[NOT FOUND] graphvizInfo.txt not found, and no diag_info fallback found")
+        # graphvizInfo.txt is not written by TVM compiles; the per-node support info
+        # then comes from the compiler's artifacts/model_info.json (found below).
+        logger.debug("[NOT FOUND] graphvizInfo.txt (node support will come from model_info.json)")
 
     subgraph_dir = None
     subgraph_html_files = glob_subgraph_files(os.path.join(model_dir_path, 'artifacts/tempDir'), '.bin.html')
@@ -2745,6 +2831,13 @@ Note: Model Inspector cannot parse SVG format - HTML format is required.
             raise RuntimeError(error_msg.strip())
         else:
             logger.debug("[NOT FOUND] Subgraph HTML files not found")
+
+    # TVM/TIDL compilers write the unified-schema inspector file straight into
+    # artifacts/ as model_info.json.
+    model_info_path = os.path.join(model_dir_path, 'artifacts', 'model_info.json')
+    if os.path.exists(model_info_path):
+        discovered['model_info_json'] = model_info_path
+        logger.debug(f"[FOUND] compiler model_info.json: {os.path.relpath(model_info_path)}")
 
     xlsx_files = glob.glob(os.path.join(model_dir_path, 'analyze.xlsx'), recursive=False)
     if xlsx_files:
@@ -2846,6 +2939,112 @@ def _merge_compiler_subgraphs(combined_data: Dict[str, Any], compiler_json: Dict
     logger.debug(f"  [Compiler merge] Promoted {promoted} ONNX node(s): arm -> tvm_rt (reason preserved)")
 
     return combined_data
+
+
+def _apply_compiler_runtime_assignment(combined_data: Dict[str, Any], compiler_json: Dict[str, Any]) -> int:
+    """Take per-ONNX-layer runtime_assignment from a compiler-emitted model_info.json.
+
+    The compiler is the authority on which runtime (tidl_rt / tvm_rt / arm) owns each ONNX node
+    and which subgraph it went into; our own extraction only has a placeholder for that.
+    Only entries in the current schema (assigned_runtime + subgraph_name + diagnostic_info) are
+    taken, and only for ONNX layers we also have. Older compiler files carry no
+    model.onnx.layers section, so for those this is a no-op.
+    """
+    theirs = compiler_json.get('model', {}).get('onnx', {}).get('layers', {})
+    ours = combined_data.get('model', {}).get('onnx', {}).get('layers', {})
+    if not isinstance(theirs, dict) or not isinstance(ours, dict):
+        return 0
+    applied = 0
+    for name, info in theirs.items():
+        ra = (info or {}).get('runtime_assignment')
+        if name in ours and isinstance(ra, dict) and 'subgraph_name' in ra:
+            ours[name]['runtime_assignment'] = ra
+            applied += 1
+    logger.debug(f"  [Compiler merge] Applied runtime_assignment to {applied} ONNX layer(s)")
+    return applied
+
+
+def _node_support_from_model_info(model_info: Dict[str, Any], onnx_path: str) -> Dict[int, Dict[str, Any]]:
+    """Per-ONNX-node support table (same shape GraphVizParser produces) from the compiler's
+    model_info.json: model.onnx.layers[node_name].runtime_assignment holds the runtime,
+    owning subgraph and diagnostic text of every node. Node indices follow ONNXParser
+    (graphsurgeon order) so they line up with everything else."""
+    layers = model_info.get('model', {}).get('onnx', {}).get('layers', {})
+    if not isinstance(layers, dict) or not layers:
+        return {}
+    model = onnx.load(onnx_path)
+    name_to_node = {}
+    if HAS_GRAPHSURGEON:
+        for idx, node in enumerate(gs.import_onnx(model).nodes):
+            name_to_node[node.name] = (idx, node.op)
+    else:
+        for idx, node in enumerate(model.graph.node):
+            name_to_node[node.name] = (idx, node.op_type)
+    node_support = {}
+    for name, info in layers.items():
+        ra = (info or {}).get('runtime_assignment') or {}
+        if name not in name_to_node or not ra.get('assigned_runtime'):
+            continue
+        idx, op_type = name_to_node[name]
+        supported = ra['assigned_runtime'] == 'tidl_rt'
+        node_support[idx] = {
+            'supported': supported,
+            'diagInfo': ('SUPPORTED: ' if supported else 'UNSUPPORTED: ') + (ra.get('diagnostic_info') or ''),
+            'node_name': name,
+            'node_type': op_type,
+            'tidl_subgraph': ra.get('subgraph_name') or None,
+        }
+    return node_support
+
+
+def _backfill_subgraph_names(combined_data: Dict[str, Any]) -> int:
+    """Fill an empty runtime_assignment.subgraph_name on ONNX layers from the subgraphs that
+    list that node in their onnx_mapping (the compiler leaves it blank for tvmgen_* nodes)."""
+    ours = combined_data.get('model', {}).get('onnx', {}).get('layers', {})
+    if not isinstance(ours, dict):
+        return 0
+    owner = {}
+    for sg_key, sg in combined_data.get('runtime', {}).get('subgraphs', {}).items():
+        for layer in sg.get('layers', []) or []:
+            for name in (layer.get('onnx_mapping') or {}).get('onnx_node_names', []) or []:
+                owner.setdefault(name, (sg_key, sg.get('runtime')))
+    filled = 0
+    for name, info in ours.items():
+        ra = info.get('runtime_assignment')
+        if isinstance(ra, dict) and not ra.get('subgraph_name') and name in owner:
+            ra['subgraph_name'] = owner[name][0]
+            if not ra.get('assigned_runtime'):
+                ra['assigned_runtime'] = owner[name][1]
+            filled += 1
+    logger.debug(f"  [Compiler merge] Backfilled subgraph_name on {filled} ONNX layer(s)")
+    return filled
+
+
+def _attach_tvm_native_activation(combined_data: Dict[str, Any], tvm_native_activation: Dict[str, Any]) -> int:
+    """Fill activation_data (histogram/scatter/metrics/bin_files) on tvmgen_* layers.
+
+    A tvmgen_* layer is matched by the ONNX tensor it outputs, because that tensor name is what
+    TVM sanitizes into its trace filename. Returns the number of layers filled.
+    """
+    filled = 0
+    for sg_key, sg in combined_data.get('runtime', {}).get('subgraphs', {}).items():
+        if not sg_key.startswith('tvmgen'):
+            continue
+        for layer in sg.get('layers', []) or []:
+            for out in layer.get('outputs', []) or []:
+                name = out.get('name') if isinstance(out, dict) else out
+                act = tvm_native_activation.get(ActivationDataParser.sanitize_tvm_name(name)) if name else None
+                if act:
+                    layer['activation_data'] = {
+                        'histogram': act['histogram'],
+                        'scatter': act['scatter'],
+                        'metrics': act['metrics'],
+                        'bin_files': act['bin_files'],
+                    }
+                    filled += 1
+                    break
+    logger.debug(f"  Filled activation data on {filled} TVM-native layer(s)")
+    return filled
 
 
 def load_config_data(model_dir_path: str) -> Dict[str, Any]:
@@ -3481,23 +3680,23 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
 
     onnx_path = discovered['onnx']
     graphviz_path = discovered.get('graphviz')
-    diag_info_json_path = discovered.get('diag_info_json')
     subgraph_dir = discovered.get('subgraph_dir')
 
-    # Load the compiler-emitted model_inspector.json (if discovered) once,
-    # up front — used both as an authoritative "which nodes does a tvmgen_*
-    # subgraph already claim" exclusion set during our own extraction below,
-    # and later to merge its tvmgen_*/tidl_N subgraphs into what we extract.
+    # Load the compiler-emitted model_info.json (if discovered) once, up front -- used both
+    # as an authoritative "which nodes does a tvmgen_* subgraph already claim" exclusion set
+    # during our own extraction below, the per-ONNX-node support table when there is no
+    # graphvizInfo.txt, and later to merge its tvmgen_*/tidl_N subgraphs into what we extract.
     compiler_json = None
     compiler_claimed_tvm_nodes = set()
-    if diag_info_json_path and os.path.exists(diag_info_json_path):
+    model_info_json_path = discovered.get('model_info_json')
+    if model_info_json_path:
         try:
-            with open(diag_info_json_path, 'r', encoding='utf-8') as f:
+            with open(model_info_json_path, 'r', encoding='utf-8') as f:
                 compiler_json = json.load(f)
             if not compiler_json.get('runtime', {}).get('subgraphs'):
                 compiler_json = None
         except (json.JSONDecodeError, OSError) as e:
-            logger.debug(f"  WARNING: Could not load compiler-emitted json: {e}")
+            logger.debug(f"  WARNING: Could not load compiler model_info.json: {e}")
             compiler_json = None
     if compiler_json:
         for sg_id, info in compiler_json['runtime']['subgraphs'].items():
@@ -3509,7 +3708,7 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                 )
 
     # Log missing optional TIDL artifacts as info (not error)
-    if not graphviz_path and not diag_info_json_path:
+    if not graphviz_path and not model_info_json_path:
         logger.debug("[INFO] GraphViz info not found (optional) - TIDL support info will be unavailable")
     if not subgraph_dir:
         logger.debug("[INFO] Subgraph directory not found (optional) - assuming single subgraph")
@@ -3518,7 +3717,7 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
     logger.debug("Data Extractor - Parsing Artifacts")
     logger.debug("=" * 70)
     logger.debug(f"ONNX Model:      {onnx_path}")
-    logger.debug(f"GraphViz Info:   {graphviz_path or diag_info_json_path}")
+    logger.debug(f"GraphViz Info:   {graphviz_path or model_info_json_path}")
     logger.debug(f"Subgraph Dir:    {subgraph_dir}")
     logger.debug(f"Output JSON:     {output_json_path}")
     logger.debug("=" * 70)
@@ -3542,10 +3741,9 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
         if graphviz_path and os.path.exists(graphviz_path):
             graphviz_parser = GraphVizParser(graphviz_path)
             subgraph_data['node_support'] = graphviz_parser.parse()
-        elif diag_info_json_path and os.path.exists(diag_info_json_path):
-            logger.debug(f"  graphvizInfo.txt not found — using diag_info fallback: {diag_info_json_path}")
-            diag_info_parser = DiagInfoParser(diag_info_json_path, onnx_path)
-            subgraph_data['node_support'] = diag_info_parser.parse()
+        elif compiler_json and compiler_json.get('model', {}).get('onnx', {}).get('layers'):
+            logger.debug(f"  graphvizInfo.txt not found — using compiler model_info.json: {model_info_json_path}")
+            subgraph_data['node_support'] = _node_support_from_model_info(compiler_json, onnx_path)
         else:
             logger.debug(f"WARNING: GraphViz info not found (optional)")
             subgraph_data['node_support'] = {}
@@ -3572,6 +3770,7 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
 
         logger.debug("\n[4/7] Parsing activation data...")
         activation_data = {}
+        tvm_native_activation = {}
         if extract_activations:
             try:
                 activation_parser = ActivationDataParser(
@@ -3580,10 +3779,13 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                     tidl_data=tidl_data
                 )
                 activation_data = activation_parser.process_all_layers()
-                logger.debug(f"  Loaded activation data for {len(activation_data)} layers")
+                tvm_native_activation = activation_parser.process_tvm_native_layers()
+                logger.debug(f"  Loaded activation data for {len(activation_data)} layers "
+                             f"(+{len(tvm_native_activation)} TVM-native)")
             except Exception as e:
                 logger.debug(f"  WARNING: Could not load activation data: {e}")
                 activation_data = {}
+                tvm_native_activation = {}
         else:
             logger.debug("  Skipping activation data - JSON contains only model structure")
 
@@ -3906,31 +4108,35 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
             }
 
             # Add runtime_assignment information
-            # Check if this ONNX node failed on any runtime
             # assigned_runtime: "tidl_rt", "tvm_rt", or "arm"
-            # reason: failure reason(s) if failed, null if passed
+            # subgraph_name: which subgraph this node maps to (e.g., "tidl_0")
+            # diagnostic_info: failure reason(s) if failed, null if passed
             node_idx = layer_info.get('node_index', None)
             if node_idx is not None and node_idx in node_support:
                 support_info = node_support[node_idx]
                 is_supported = support_info.get('supported', False)
+                subgraph_name = support_info.get('subgraph_name', '')
 
                 if is_supported:
                     # Passed TIDL runtime
                     unified_layer['runtime_assignment'] = {
                         'assigned_runtime': 'tidl_rt',
-                        'reason': None
+                        'subgraph_name': subgraph_name,
+                        'diagnostic_info': None
                     }
                 else:
                     # Failed on TIDL runtime - assume goes to ARM
                     unified_layer['runtime_assignment'] = {
                         'assigned_runtime': 'arm',
-                        'reason': support_info.get('diagInfo', 'TIDL runtime not supported')
+                        'subgraph_name': subgraph_name,
+                        'diagnostic_info': support_info.get('diagInfo', 'TIDL runtime not supported')
                     }
             else:
                 # No support information - assume passed TIDL
                 unified_layer['runtime_assignment'] = {
                     'assigned_runtime': 'tidl_rt',
-                    'reason': None
+                    'subgraph_name': '',
+                    'diagnostic_info': None
                 }
 
             onnx_layers[layer_name] = unified_layer
@@ -4323,7 +4529,6 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                 'inputs': _dedupe_preserve_order(_boundary_input_value(t, subgraph_key) for t in boundary_inputs),
                 'outputs': _dedupe_preserve_order(_boundary_output_value(t, subgraph_key) for t in boundary_outputs),
                 'layers': tidl_subgraph['layers'],
-                'target_device': target_device,
                 'performance_source': tidl_subgraph.get('performance_source', 'pc_simulation'),
             }
 
@@ -4333,13 +4538,14 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
         if tvm_data and 'subgraphs' in tvm_data:
             for subgraph_id, tvm_subgraph in tvm_data['subgraphs'].items():
                 subgraph_key = f'tvm_{subgraph_id}'
-                # Add target_device to TVM subgraph
-                tvm_subgraph['target_device'] = target_device
                 unified_subgraphs[subgraph_key] = tvm_subgraph
 
         # Unified JSON structure v1.0
         combined_data = {
-            'metadata': metadata,
+            'metadata': {
+                **metadata,
+                'target_device': target_device
+            },
             'model': {
                 'onnx': {
                     'total_weights': model_details.get('weights', 0),
@@ -4355,15 +4561,19 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
             }
         }
 
-        # If a compiler-emitted model_inspector.json was discovered (e.g.
-        # TVM's artifacts/model_inspector/model_inspector.json — TVM calls
+        # If a compiler-emitted model_info.json was discovered (TVM calls
         # TIDL internally and writes out both tvmgen_* and tidl_N subgraphs
         # in one file), fold its tvmgen_* subgraphs and any missing tidl_N
         # layer detail into what we just extracted ourselves. See
         # _merge_compiler_subgraphs() for what's taken from where.
         if compiler_json:
-            logger.debug(f"  Merging compiler-emitted subgraphs from: {diag_info_json_path}")
+            logger.debug(f"  Merging compiler-emitted subgraphs from: {model_info_json_path}")
             combined_data = _merge_compiler_subgraphs(combined_data, compiler_json)
+            _apply_compiler_runtime_assignment(combined_data, compiler_json)
+            _backfill_subgraph_names(combined_data)
+
+        if tvm_native_activation:
+            _attach_tvm_native_activation(combined_data, tvm_native_activation)
 
         logger.debug(f"Writing unified JSON to: {output_json_path}")
 
@@ -4413,10 +4623,8 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
 
         logger.debug(f"\nMetadata:")
         logger.debug(f"  - Model: {combined_data['metadata']['model_name']}")
-        # Get device from first subgraph (moved from metadata to subgraph level)
-        first_sg = next(iter(combined_data['runtime']['subgraphs'].values()), {})
-        target_device = first_sg.get('target_device', 'Unknown')
-        tensor_bits = first_sg.get('tensor_bits', 'Unknown')
+        target_device = combined_data['metadata'].get('target_device', 'Unknown')
+        tensor_bits = next(iter(combined_data['runtime']['subgraphs'].values()), {}).get('tensor_bits', 'Unknown')
         logger.debug(f"  - Device: {target_device}")
         logger.debug(f"  - Precision: {tensor_bits}-bit")
         logger.debug(f"  - Task: {combined_data['metadata']['task_type']}")
@@ -4437,7 +4645,7 @@ def update_with_activations(work_dirs_path, json_path):
     """Patch an existing inspector JSON with activation/trace data from an analyze run.
 
     Called after the analyze pipeline steps have generated tidl/notidl trace files.
-    Only the activation_data field of each TIDL layer is updated; everything else
+    Updates activation_data field for both TIDL and TVM layers; everything else
     (model structure, performance, etc.) is left unchanged.
 
     Returns True if at least one layer was updated, False otherwise.
@@ -4464,6 +4672,7 @@ def update_with_activations(work_dirs_path, json_path):
     skip_types = {'TIDL_DataLayer', 'TIDL_DataConvertLayer'}
     updated_count = 0
 
+    # Handle TIDL subgraphs (tidl_*)
     for sg_key, sg_data in data.get('runtime', {}).get('subgraphs', {}).items():
         if not sg_key.startswith('tidl_'):
             continue
@@ -4486,6 +4695,38 @@ def update_with_activations(work_dirs_path, json_path):
                     'bin_files': act.get('bin_files', None),
                 }
                 updated_count += 1
+
+    # Handle TVM subgraphs (tvmgen_*)
+    for sg_key, sg_data in data.get('runtime', {}).get('subgraphs', {}).items():
+        if not sg_key.startswith('tvmgen_'):
+            continue
+
+        for layer in sg_data.get('layers', []):
+            # TVM layers use ONNX node names for mapping
+            onnx_mapping = layer.get('onnx_mapping', {})
+            onnx_names = onnx_mapping.get('onnx_node_names', [])
+            if not onnx_names:
+                continue
+
+            # Try each ONNX name in the mapping
+            for onnx_name in onnx_names:
+                # Convert ONNX name to activation data key format
+                tvm_layer_name = onnx_name.replace("/", "_").replace(".", "_")
+                # TVM trace files use format: tvm_trace_c7xgraph__<layer_name>_out0.bin
+                # The activation data key would be based on the trace file lookup
+                # We need to find the matching activation data entry
+                # For TVM, the key format is different - use the ONNX name as key
+                act_key = tvm_layer_name
+                if act_key in activation_data:
+                    act = activation_data[act_key]
+                    layer['activation_data'] = {
+                        'histogram': act.get('histogram', {'tidl_bins': [], 'tidl_counts': [], 'notidl_bins': [], 'notidl_counts': []}),
+                        'scatter': act.get('scatter', {'x': [], 'y': [], 'total_points': 0}),
+                        'metrics': act.get('metrics', None),
+                        'bin_files': act.get('bin_files', None),
+                    }
+                    updated_count += 1
+                    break  # Only need one match
 
     logger.debug(f'INFO: Updated {updated_count} layers with activation data')
 

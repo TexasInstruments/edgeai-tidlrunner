@@ -29,6 +29,7 @@
 
 import os
 import copy
+import struct
 
 from ..options import presets
 from .basert_wrapper import BaseRuntimeWrapper
@@ -133,6 +134,10 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         sess.load_params(loaded_params)
         self.interpreter = sess
 
+        # Level 2 makes the runtime dump per-node cycles (tvm_trace_c7xgraph_perf_stats.bin).
+        # A level set by the caller (e.g. inspect, which needs tensor traces) is left alone.
+        os.environ.setdefault('TVM_DEBUG_LEVEL', '2')
+
         self._start_inference_done = True
         return self.interpreter
 
@@ -146,7 +151,66 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         super()._post_inference(input_data, output_keys)
         return input_data, outputs
 
+    # Layout of tvm_trace_c7xgraph_perf_stats.bin (see tvm/ti_example/decode_tvm_traces.py):
+    # 2 x int32 header, then 544-byte entries: uint32 node_idx, 4 pad, uint64 start/end/duration
+    # (cycles), 2 x 256-byte names. The last entry is a sentinel (node_idx 0xFFFFFFFF).
+    _PERF_HEADER_SIZE = 8
+    _PERF_ENTRY_SIZE = 544
+    _PERF_SENTINEL = 0xFFFFFFFF
+
+    def _perf_stats_path(self):
+        return os.path.join(os.environ.get('TVM_RT_TRACE_BASE_PATH', '/tmp/'), 'tvm_trace_c7xgraph_perf_stats.bin')
+
+    def _read_node_cycles(self):
+        """Per-node C7x cycles [(node_name, cycles)] of the last frame, or None when not dumped."""
+        path = self._perf_stats_path()
+        if not os.path.exists(path):
+            return None
+        with open(path, 'rb') as fp:
+            data = fp.read()
+        valid_count = struct.unpack_from('<i', data, 0)[0]
+        nodes = []
+        for i in range(valid_count):
+            off = self._PERF_HEADER_SIZE + i * self._PERF_ENTRY_SIZE
+            if off + self._PERF_ENTRY_SIZE > len(data):
+                break
+            node_idx, _, _, duration = struct.unpack_from('<I4xQQQ', data, off)
+            if node_idx == self._PERF_SENTINEL:
+                continue
+            name = data[off + 32:off + 32 + 256].split(b'\x00')[0].decode('utf-8', errors='replace')
+            nodes.append((name, duration))
+        return nodes
+
+    def _infer_frame_stats(self):
+        stats_dict = super()._infer_frame_stats()
+        stats_dict['total_cycles'] = None
+        if os.environ.get('TVM_DEBUG_LEVEL') != '2':
+            return stats_dict   # other levels (e.g. inspect's 5) distort the cycle counts
+        nodes = self._read_node_cycles()
+        if nodes:
+            total_cycles = sum(cycles for _, cycles in nodes)
+            stats_dict['total_cycles'] = total_cycles
+            stats_dict['num_subgraphs'] = sum(1 for name, _ in nodes if name.startswith('tidl_'))
+            # cycles are only turned into time on the target; host emulation reports cycles only.
+            # The trace has one cycle count per layer (no I/O / kernel split), so the total is
+            # reported as both core and subgraph time; DDR traffic is not available.
+            if self.kwargs.get('target_machine') == presets.TargetMachineType.TARGET_MACHINE_EVM:
+                total_time = total_cycles / presets.DSP_FREQ   # seconds
+                stats_dict['core_time'] = total_time
+                stats_dict['subgraph_time'] = total_time
+        return stats_dict
+
+    def _infer_stats(self):
+        total_cycles = self._infer_frame_stats().get('total_cycles')
+        if total_cycles is not None:
+            self._infer_stats_sum['infer_cycles_total'] = self._infer_stats_sum.get('infer_cycles_total', 0) + total_cycles
+        super()._infer_stats()
+
     def _run(self, input_data, output_keys=None):
+        try:
+            os.remove(self._perf_stats_path())   # never read a previous frame's dump
+        except OSError:
+            pass
         # if model needs additional inputs given in extra_inputs
         if self.kwargs.get('extra_inputs'):
             input_data.update(self.kwargs['extra_inputs'])

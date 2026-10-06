@@ -261,7 +261,12 @@ class InferModel(CompileModelBase):
             print(f'\tInput/Output Data copy latency:\t\t{(result["infer_time_core_ms"] - result["infer_time_subgraph_ms"]):.3f} ms')
             # DDR measurements includes all reads and writes during inference, even if not related to inference
             print(f'\tDDR transfers per frame:\t\t{result["ddr_transfer_mb"]:.3f} MB')
+            if result.get('infer_cycles_total') is not None:
+                print(f'\tC7x cycles per frame:\t\t\t{result["infer_cycles_total"]:,.0f}')
             #
         else:
             print(f'WARNING: cannot display benchmark data if the model is not run on the target processor / EVM')
+            if result and result.get('infer_cycles_total') is not None:
+                # host emulation: cycle counts only, no time
+                print(f'\tC7x cycles per frame (host emulation):\t{result["infer_cycles_total"]:,.0f}')
             #

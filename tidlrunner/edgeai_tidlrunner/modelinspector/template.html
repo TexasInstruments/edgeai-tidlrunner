@@ -5493,16 +5493,14 @@ function renderAnalysisTable() {
         const sgData = TIDL_LAYER_DATA[sgId] || {};
         const layers = sgData.layers || [];
         const sgSnr = snrLookup[String(sgId)] || {};
-        // Activation data is keyed by numeric subgraph id, e.g. "0_3". Take only the
-        // trailing number: stripping every non-digit would map both "subgraph_1_0" and
-        // "subgraph_10" to "10" and cross-wire their plots.
-        const sgNumMatch = String(sgId).match(/(\d+)\s*$/);
-        const sgNum = sgNumMatch ? sgNumMatch[1] : '0';
+        // Activation data is keyed by the full subgraph id, e.g. "tidl_0_3" or
+        // "tvmgen_default_fused_nn_conv2d_add_3" (digit projections of the id collide
+        // across tidl_* and tvmgen_* subgraphs).
 
         for (let i = 0; i < layers.length; i++) {
             const layer = layers[i];
             const idx = layer.layer_index;
-            const actKey = sgNum + '_' + idx;
+            const actKey = sgId + '_' + idx;
             const hasActivationData = analysisLayerHasRealData(actKey);
             const snr = sgSnr[String(idx)];
             const hasSnr = !(snr === undefined || snr === null) && isFinite(Number(snr)) && hasActivationData;
@@ -5658,10 +5656,21 @@ function analysisAlignHistogramCounts(targetCentres, sourceCentres, sourceCounts
     return aligned;
 }
 
+// Series labels for the reference-vs-accelerated comparison plots: the reference is the FP32
+// ONNX run; the other series is named after the runtime that owns the subgraph (TIDL or TVM)
+// with its tensor bit width.
+function activationSeriesLabels(sgId, bits) {
+    const sg = (typeof TIDL_LAYER_DATA !== 'undefined' && TIDL_LAYER_DATA && sgId != null && TIDL_LAYER_DATA[sgId]) || {};
+    const rt = sg.runtime === 'tvm_rt' ? 'TVM' : 'TIDL';
+    const b = bits || sg.tensor_bits || (rt === 'TVM' ? 32 : 8);
+    return { ref: 'ONNX (32 bits)', acc: rt + ' (' + b + ' bits)' };
+}
+
 function analysisBuildHistogramChart(canvas, hist, bits) {
     if (typeof Chart === 'undefined') return null;
     const pal = analysisChartPalette();
-    const tidlLabel = 'TIDL (' + (bits || 8) + ' bits)';
+    const _L = activationSeriesLabels(String((canvas.dataset && canvas.dataset.key) || '').replace(/_\d+$/, ''), bits);
+    const tidlLabel = _L.acc;
     let tidlBins = [], tidlCounts = [], notidlBins = [], notidlCounts = [];
     if (hist.tidl_bins && hist.notidl_bins) {
         tidlBins = hist.tidl_bins; tidlCounts = hist.tidl_counts;
@@ -5687,7 +5696,7 @@ function analysisBuildHistogramChart(canvas, hist, bits) {
             labels: notidlBins.map(v => formatWithPrefix(v)),
             datasets: [
                 {
-                    label: 'No-TIDL (FP32)',
+                    label: _L.ref,
                     data: notidlCounts,
                     backgroundColor: 'rgba(239, 83, 80, 0.5)',
                     borderColor: 'rgba(198, 40, 40, 0.8)',
@@ -5759,7 +5768,8 @@ function analysisBuildHistogramChart(canvas, hist, bits) {
 function analysisBuildScatterChart(canvas, scatter, bits) {
     if (typeof Chart === 'undefined') return null;
     const pal = analysisChartPalette();
-    const tidlLabel = 'TIDL (' + (bits || 8) + ' bits)';
+    const _L = activationSeriesLabels(String((canvas.dataset && canvas.dataset.key) || '').replace(/_\d+$/, ''), bits);
+    const tidlLabel = _L.acc;
     let points = [];
     if (scatter.x && scatter.x.length) {
         points = scatter.x.map((v, i) => ({ x: v, y: scatter.y[i] }));
@@ -5827,7 +5837,7 @@ function analysisBuildScatterChart(canvas, scatter, bits) {
                             const p = ctx.raw;
                             if (p.error === undefined) return '';
                             return [
-                                `No-TIDL (FP32): ${p.x.toFixed(5)}`,
+                                `${_L.ref}: ${p.x.toFixed(5)}`,
                                 `${tidlLabel}: ${p.y.toFixed(5)}`,
                                 `Abs Error: ${p.error.toFixed(7)}`
                             ];
@@ -5843,7 +5853,7 @@ function analysisBuildScatterChart(canvas, scatter, bits) {
             scales: {
                 x: {
                     type: 'linear', min: axMin, max: axMax,
-                    title: { display: true, text: 'No-TIDL (FP32)', font: { size: 10, weight: '600' }, color: pal.title },
+                    title: { display: true, text: _L.ref, font: { size: 10, weight: '600' }, color: pal.title },
                     ticks: { callback: v => formatWithPrefix(v), maxTicksLimit: 7, font: { size: 9 }, color: pal.tick },
                     grid: { color: pal.grid }
                 },
@@ -7708,9 +7718,10 @@ function calculateScatterStats(points) {
  * @param {number} nodeIndex - Node index
  * @param {Object} scatterData - Scatter data with points, diagonal, axis, and stats
  */
-function renderChartJSScatter(nodeIndex, scatterData, tensorBits) {
+function renderChartJSScatter(nodeIndex, scatterData, tensorBits, labels) {
     const startTime = performance.now();
-    const tidlLabel = 'TIDL (' + (tensorBits || 8) + ' bits)';
+    const _L = labels || activationSeriesLabels(null, tensorBits);
+    const tidlLabel = _L.acc;
     console.log(`[Scatter] Rendering activation scatter for node ${nodeIndex}`);
 
     const canvasId = `activation-scatter-${nodeIndex}`;
@@ -7824,7 +7835,7 @@ function renderChartJSScatter(nodeIndex, scatterData, tensorBits) {
                         label: function(context) {
                             const point = context.raw;
                             return [
-                                `No-TIDL (FP32): ${point.x.toFixed(5)}`,
+                                `${_L.ref}: ${point.x.toFixed(5)}`,
                                 `${tidlLabel}:  ${point.y.toFixed(5)}`,
                                 `Abs Error:     ${point.error.toFixed(7)}`
                             ];
@@ -7892,7 +7903,7 @@ function renderChartJSScatter(nodeIndex, scatterData, tensorBits) {
                     max: scatterData.axis.max,
                     title: {
                         display: true,
-                        text: 'No-TIDL (FP32)',
+                        text: _L.ref,
                         font: { size: 12, weight: '600' },
                         color: '#495057',
                         padding: { top: 8 }
@@ -10004,8 +10015,11 @@ class Graph {
                 const nonComputationalTypes = ['TIDL_DataLayer', 'TIDL_DataConvertLayer'];
                 const nodeLayerType = node.layer_type || node.type || node.layer_data?.layer_type || '';
                 const isNonComputational = nonComputationalTypes.includes(nodeLayerType) || node.is_onnx_view || node.is_overview;
-                const sgNum = parseInt(String(this.currentSubgraph || '0').replace(/\D+/g, '')) || 0;
-                const activationKey = `${sgNum}_${node.index}`;
+                // Key: {subgraphId}_{layer_index} — the full subgraph id (not a digit
+                // projection of it), matching how html_generator.py embeds the data.
+                // Digit-only ids collide across subgraphs (e.g. "tidl_2" and
+                // "tvmgen_default_fused_nn_conv2d_add" both reduce to "2").
+                const activationKey = `${this.currentSubgraph ?? '0'}_${node.index}`;
                 const hasActivationData = typeof ACTIVATION_DATA_COMPRESSED !== 'undefined' &&
                     Object.keys(ACTIVATION_DATA_COMPRESSED).length > 0 &&
                     !!ACTIVATION_DATA_COMPRESSED[activationKey];
@@ -10744,9 +10758,9 @@ class Graph {
                     // Skip non-computational layers — no activation data
                     const skipTypes = ['TIDL_DataLayer', 'TIDL_DataConvertLayer'];
                     if (!skipTypes.includes(node.layer_type)) {
-                        // Key: {sgNum}_{layer_index} — same as stored in ACTIVATION_DATA_COMPRESSED
-                        const sgNum = parseInt(String(this.currentSubgraph).replace(/\D+/g, '')) || 0;
-                        renderActivationPlots(node.index, sgNum, node.index, node.tensor_bits);
+                        // Key: {subgraphId}_{layer_index} — the full subgraph id, same as
+                        // stored in ACTIVATION_DATA_COMPRESSED (see the other sgNum fix above).
+                        renderActivationPlots(node.index, this.currentSubgraph, node.index, node.tensor_bits);
                     }
                 }
             }, 100);
@@ -11319,7 +11333,8 @@ function renderActivationPlots(nodeIndex, subgraphId, dataKeyIndex, tensorBits) 
     // nodeIndex = TIDL node index (for canvas element IDs)
     // dataKeyIndex = ONNX node index (for activation data lookup), defaults to nodeIndex
     const lookupIdx = dataKeyIndex !== undefined ? dataKeyIndex : nodeIndex;
-    const tidlLabel = 'TIDL (' + (tensorBits || 8) + ' bits)';
+    const _L = activationSeriesLabels(subgraphId, tensorBits);
+    const tidlLabel = _L.acc;
 
     if (typeof ACTIVATION_DATA_COMPRESSED === 'undefined') return;
 
@@ -11412,7 +11427,7 @@ function renderActivationPlots(nodeIndex, subgraphId, dataKeyIndex, tensorBits) 
                     labels: labels,
                     datasets: [
                         {
-                            label: 'No-TIDL (FP32)',
+                            label: _L.ref,
                             data: notidlCounts,
                             backgroundColor: 'rgba(239, 83, 80, 0.5)',
                             borderColor: 'rgba(198, 40, 40, 0.8)',
@@ -11600,7 +11615,7 @@ function renderActivationPlots(nodeIndex, subgraphId, dataKeyIndex, tensorBits) 
                                     const p = ctx.raw;
                                     if (p.error === undefined) return '';
                                     return [
-                                        `No-TIDL (FP32): ${p.x.toFixed(5)}`,
+                                        `${_L.ref}: ${p.x.toFixed(5)}`,
                                         `${tidlLabel}: ${p.y.toFixed(5)}`,
                                         `Abs Error: ${p.error.toFixed(7)}`
                                     ];
@@ -11638,7 +11653,7 @@ function renderActivationPlots(nodeIndex, subgraphId, dataKeyIndex, tensorBits) 
                             type: 'linear',
                             min: axMin,
                             max: axMax,
-                            title: { display: true, text: 'No-TIDL (FP32)', font: { size: 11, weight: '600' }, color: '#495057' },
+                            title: { display: true, text: _L.ref, font: { size: 11, weight: '600' }, color: '#495057' },
                             ticks: { callback: function(v) { return formatWithPrefix(v); }, font: { size: 10 }, color: '#6c757d' },
                             grid: { color: 'rgba(0,0,0,0.04)' }
                         },
@@ -11663,10 +11678,11 @@ function renderActivationPlots(nodeIndex, subgraphId, dataKeyIndex, tensorBits) 
  * @param {string} containerId - Container element ID
  * @param {Object} scatterData - Scatter data with points, diagonal, axis, and stats
  */
-function renderD3Scatter(containerId, scatterData, tensorBits) {
+function renderD3Scatter(containerId, scatterData, tensorBits, labels) {
     const container = document.getElementById(containerId);
     if (!container) return;
-    const tidlLabel = 'TIDL (' + (tensorBits || 8) + ' bits)';
+    const _L = labels || activationSeriesLabels(null, tensorBits);
+    const tidlLabel = _L.acc;
 
     // Dimensions
     const margin = {top: 80, right: 90, bottom: 60, left: 70};
@@ -11835,7 +11851,7 @@ function renderD3Scatter(containerId, scatterData, tensorBits) {
                 .style('pointer-events', 'none')
                 .style('z-index', '10000')
                 .style('border', '1px solid #ff9800')
-                .html(`<b>No-TIDL (FP32):</b> ${d.x.toFixed(4)}<br><b>${tidlLabel}:</b> ${d.y.toFixed(4)}<br><b>Error:</b> ${Math.abs(d.y - d.x).toFixed(6)}`);
+                .html(`<b>${_L.ref}:</b> ${d.x.toFixed(4)}<br><b>${tidlLabel}:</b> ${d.y.toFixed(4)}<br><b>Error:</b> ${Math.abs(d.y - d.x).toFixed(6)}`);
 
             tooltip.style('left', (event.pageX + 10) + 'px')
                    .style('top', (event.pageY - 28) + 'px');
@@ -11922,7 +11938,7 @@ function renderD3Scatter(containerId, scatterData, tensorBits) {
         .style('font-size', '18px')
         .style('font-weight', 'bold')
         .style('fill', '#fff')
-        .text('No-TIDL vs TIDL Quantization Quality');
+        .text(_L.ref + ' vs ' + _L.acc + ' Quantization Quality');
 
     svg.append('text')
         .attr('x', width / 2)
@@ -11939,7 +11955,7 @@ function renderD3Scatter(containerId, scatterData, tensorBits) {
         .attr('text-anchor', 'middle')
         .style('font-size', '14px')
         .style('fill', '#fff')
-        .text('No-TIDL (FP32)');
+        .text(_L.ref);
 
     // Y-axis label
     svg.append('text')

@@ -70,7 +70,7 @@ export ARM64_GCC_PATH="${ARM64_GCC_PATH:-$_TOOLS_BIN/arm-gnu-toolchain-15.2.rel1
 export CGT7X_ROOT="${CGT7X_ROOT:-$_TOOLS_BIN/ti-cgt-c7000_6.2.1.LTS}"
 if [ ! -d "$ARM64_GCC_PATH" ] || [ ! -d "$CGT7X_ROOT" ]; then
     echo "Error: cross-toolchains not found under $_TOOLS_BIN"
-    echo "       Both CGT7X_ROOT and ARM64_GCC_PATH come from ./devices/setup_am62d.sh —"
+    echo "       Both CGT7X_ROOT and ARM64_GCC_PATH come from ./devices/setup_am62d.sh (CGT 6.2.0.LTS) —"
     echo "       run that setup first, or export ARM64_GCC_PATH/CGT7X_ROOT to existing"
     echo "       installs before sourcing."
     echo "       Full setup: tidlrunner/docs/setup_am62d.md."
