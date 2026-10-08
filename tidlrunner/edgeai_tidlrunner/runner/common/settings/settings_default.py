@@ -115,7 +115,7 @@ SETTINGS_DEFAULT['commands.compile'] = SETTINGS_DEFAULT['common.basic'] | SETTIN
     'model_shortlist':          {'dest': 'common.model_shortlist', 'default': constants.MODEL_SHORTLIST_DEFAULT, 'type': utils.int_or_none, 'metavar': 'value', 'help': 'select a subset of models to run - models configs with model_shortlist value <= this specified value will be used'},
     'preset_selection':         {'dest': 'common.preset_selection', 'default': constants.ModelCompilationPreset.PRESET_DEFAULT, 'type': utils.str_or_none, 'metavar': 'value', 'choices': utils.enum_to_list(constants.ModelCompilationPreset), 'help': 'select a preset for speed accuracy trade-off: None, SPEED, ACCURACY, BALANCED'},
     'config_template':          {'dest': 'common.config_template', 'default':'data/templates/configs/param_template_config.yaml', 'type':str, 'metavar':'value', 'help':'param template path'},
-    'incremental':              {'dest': 'common.incremental', 'default':False, 'type':utils.str_to_bool, 'metavar':'value', 'help':'param template path'},
+    'incremental':              {'dest': 'common.incremental', 'default':False, 'type':utils.str_to_bool, 'metavar':'value', 'help':'if the model is already compiled (param.yaml present) or evaluated (result.yaml present), skip and run the next step'},
     'clear_run_dir':            {'dest': 'common.clear_run_dir', 'default':True, 'type':utils.str_to_bool, 'metavar':'value', 'help':'clear_run_dir'},
     'save_tensors':             {'dest': 'common.save_tensors', 'default':False, 'type':utils.str_to_bool, 'metavar':'value', 'help':'save inputs to the model after preprocessing'},
     # parallel

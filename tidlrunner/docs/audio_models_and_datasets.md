@@ -35,7 +35,7 @@ source devices/am62d_env.sh
 
 ## Download Datasets
 
-##### UrbanSound8K (~5.6 GB) — sound classification
+### UrbanSound8K (~5.6 GB) — sound classification
 
 To download the UrbanSound8K dataset, run the script:
 
@@ -55,7 +55,7 @@ data/datasets/UrbanSound8K/
     UrbanSound8K.csv
 ```
 
-##### VoiceBank-DEMAND-16k (~2 GB) — speech enhancement
+### VoiceBank-DEMAND-16k (~2 GB) — speech enhancement
 
 To download the VoiceBank-DEMAND-16k dataset, run the script:
 
@@ -83,7 +83,7 @@ data/datasets/VoiceBank-DEMAND-16k/
 bash examples/audio/scripts/download_audio_models.sh
 ```
 
-Downloads VGGish11, YAMNet, GTCRN, GCRN from TI model zoo.
+Downloads VGGish11, YAMNet, GTCRN, and GCRN from the TI model zoo.
 
 > Models also auto-download at compile time via `.link` files — the script is optional.
 
@@ -121,7 +121,7 @@ data/configs/samples/models/audio/
 
 All commands are run from the repo root (`edgeai-tidlrunner/`) with the AM62D env sourced (`source devices/am62d_env.sh`; see Prerequisites).
 
-##### VGGish11 — Sound Classification
+### VGGish11 — Sound Classification
 
 ```bash
 tidlrunner-cli compile  --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
@@ -129,7 +129,7 @@ tidlrunner-cli infer    --config_path data/configs/samples/models/audio/audio_cl
 tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
 ```
 
-##### YAMNet — Sound Classification
+### YAMNet — Sound Classification
 
 ```bash
 tidlrunner-cli compile  --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
@@ -137,7 +137,7 @@ tidlrunner-cli infer    --config_path data/configs/samples/models/audio/audio_cl
 tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
 ```
 
-##### GTCRN — Speech Enhancement (ARM CPU)
+### GTCRN — Speech Enhancement (ARM CPU)
 
 ```bash
 tidlrunner-cli compile  --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
@@ -145,7 +145,7 @@ tidlrunner-cli infer    --config_path data/configs/samples/models/audio/speech_e
 tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
 ```
 
-##### GCRN — Speech Enhancement
+### GCRN — Speech Enhancement
 
 ```bash
 tidlrunner-cli compile  --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml

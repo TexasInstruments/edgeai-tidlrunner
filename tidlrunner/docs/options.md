@@ -50,7 +50,7 @@ Compile models and generate target-specific artifacts
 | `--model_shortlist` | `common.model_shortlist` | `` | select a subset of models to run - models configs with model_shortlist value <= this specified value will be used |
 | `--preset_selection` | `common.preset_selection` | `DEFAULT` | select a preset for speed accuracy trade-off: None, SPEED, ACCURACY, BALANCED |
 | `--config_template` | `common.config_template` | `data/templates/configs/param_template_config.yaml` | param template path |
-| `--incremental` | `common.incremental` | `False` | param template path |
+| `--incremental` | `common.incremental` | `False` | if the model is already compiled (param.yaml present) or evaluated (result.yaml present), skip and run the next step |
 | `--clear_run_dir` | `common.clear_run_dir` | `True` | clear_run_dir |
 | `--save_tensors` | `common.save_tensors` | `False` | save inputs to the model after preprocessing |
 | `--instance_timeout` | `common.instance_timeout` | `` | max time (seconds) to keep an instance alive for parallel runs |
@@ -138,7 +138,7 @@ Evaluate model accuracy against ground truth labels
 | `--model_shortlist` | `common.model_shortlist` | `` | select a subset of models to run - models configs with model_shortlist value <= this specified value will be used |
 | `--preset_selection` | `common.preset_selection` | `DEFAULT` | select a preset for speed accuracy trade-off: None, SPEED, ACCURACY, BALANCED |
 | `--config_template` | `common.config_template` | `data/templates/configs/param_template_config.yaml` | param template path |
-| `--incremental` | `common.incremental` | `False` | param template path |
+| `--incremental` | `common.incremental` | `False` | if the model is already compiled (param.yaml present) or evaluated (result.yaml present), skip and run the next step |
 | `--clear_run_dir` | `common.clear_run_dir` | `True` | clear_run_dir |
 | `--save_tensors` | `common.save_tensors` | `False` | save inputs to the model after preprocessing |
 | `--instance_timeout` | `common.instance_timeout` | `` | max time (seconds) to keep an instance alive for parallel runs |
@@ -187,6 +187,7 @@ Evaluate model accuracy against ground truth labels
 | `--postprocess_detection_nms_threshold` | `postprocess.detection_nms_threshold` | `0.45` | NMS IoU threshold for postprocessing. eg. 0.45 |
 | `--postprocess_detection_keep_top_k` | `postprocess.detection_keep_top_k` | `200` | number of detections to keep after NMS in postprocessing. eg. 200 |
 | `--postprocess_detection_nms_enable` | `postprocess.enable_nms` | `False` | NMS IoU threshold for postprocessing. eg. 0 for disable, 1 for enable |
+| `--display_benchmark` | `common.display_benchmark` | `False` | display benchmark statistics after inference on EVM |
 | `--label_path` | `dataloader.label_path` | `` | path to ground truth labels for accuracy evaluation |
 | `--postprocess_resize_with_pad` | `postprocess.resize_with_pad` | `False` | resize output with padding to maintain aspect ratio |
 | `--postprocess_normalized_detections` | `postprocess.normalized_detections` | `False` | whether detections are normalized coordinates |
@@ -266,7 +267,7 @@ Run inference using compiled models
 | `--model_shortlist` | `common.model_shortlist` | `` | select a subset of models to run - models configs with model_shortlist value <= this specified value will be used |
 | `--preset_selection` | `common.preset_selection` | `DEFAULT` | select a preset for speed accuracy trade-off: None, SPEED, ACCURACY, BALANCED |
 | `--config_template` | `common.config_template` | `data/templates/configs/param_template_config.yaml` | param template path |
-| `--incremental` | `common.incremental` | `False` | param template path |
+| `--incremental` | `common.incremental` | `False` | if the model is already compiled (param.yaml present) or evaluated (result.yaml present), skip and run the next step |
 | `--clear_run_dir` | `common.clear_run_dir` | `True` | clear_run_dir |
 | `--save_tensors` | `common.save_tensors` | `False` | save inputs to the model after preprocessing |
 | `--instance_timeout` | `common.instance_timeout` | `` | max time (seconds) to keep an instance alive for parallel runs |
@@ -358,7 +359,7 @@ Analyze model runtime and layer-level statistics
 | `--model_shortlist` | `common.model_shortlist` | `` | select a subset of models to run - models configs with model_shortlist value <= this specified value will be used |
 | `--preset_selection` | `common.preset_selection` | `DEFAULT` | select a preset for speed accuracy trade-off: None, SPEED, ACCURACY, BALANCED |
 | `--config_template` | `common.config_template` | `data/templates/configs/param_template_config.yaml` | param template path |
-| `--incremental` | `common.incremental` | `False` | param template path |
+| `--incremental` | `common.incremental` | `False` | if the model is already compiled (param.yaml present) or evaluated (result.yaml present), skip and run the next step |
 | `--clear_run_dir` | `common.clear_run_dir` | `True` | clear_run_dir |
 | `--save_tensors` | `common.save_tensors` | `False` | save inputs to the model after preprocessing |
 | `--instance_timeout` | `common.instance_timeout` | `` | max time (seconds) to keep an instance alive for parallel runs |
@@ -448,7 +449,7 @@ Generate compile and performance reports
 | `--parallel_processes` | `common.parallel_processes` | `8` | number of parallel processes to use |
 | `--parallel_devices` | `common.parallel_devices` | `` | number of parallel gpu devices to use for compilation (used only if gpu based tidl-tools is installed) |
 | `--target_machine` | `session.target_machine` | `pc` | target machine for running the inference (pc, evm) |
-| `--target_device` | `session.target_device` | `` | target device for report (AM62A, AM69A, etc. None for all devices) |
+| `--target_device` | `session.target_device` | `NONE` | target device for report (AM62A, AM69A, etc. None for all devices) |
 | `--log_file` | `common.log_file` | `run.log` | None |
 | `--pipeline_type` | `common.pipeline_type` | `compile` | type of pipeline to run |
 | `--verbose` | `common.verbose` | `0` | verbosity level |

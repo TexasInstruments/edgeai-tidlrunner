@@ -1,6 +1,6 @@
 # Setup for AM62D (TVM toolchain)
 
-AM62D is a device dedicated to audio DL models. Its compile flow differs from the standard [setup](./setup.md): it uses a **TVM wheel** whose bundled `x86_tidl_tools/AM62D` replace the usual `tools/tidl_tools_package` download, and it offloads to the C7x via the TVM runtime (tvmrt).
+AM62D is a device dedicated to audio DL models. Its compile flow differs from the standard [setup](./setup.md): it uses a **TVM wheel** whose bundled `x86_tidl_tools/AM62D` replaces the usual `tools/tidl_tools_package` download, and it offloads to the C7x via the TVM runtime (tvmrt).
 
 Because the TVM wheel is `tvm==0.18.0` (a special git build) it would clobber the standard TVM in the main `tidlrunner` venv. Keep the AM62D flow in its own dedicated venv, **`tidlrunner-am62d`**, standalone from any standard `tidlrunner` setup.
 
@@ -24,8 +24,8 @@ With the venv active, one script installs the ARM GCC 15.2 and C7x CGT 5.0.0.LTS
 Notes:
 
 - `tidl_onnx_model_optimizer` is installed here because `surgery.py` imports it unconditionally for `.onnx` models, and this flow bypasses the standard `tidlrunner-tools-download` that normally provides it.
-- Plain `onnxruntime` (CPU) is installed because `tvmrt_wrapper.py` imports it to read onnx model I/O shapes via `CPUExecutionProvider`; it is not declared as a dependency anywhere else in this flow. This is not the TI-modified `onnxruntime-tidl` the standard flow uses — that's only needed for TIDL-accelerated inference, which this code path doesn't do.
-- **Build prereqs.** The script does no `apt` install. Wheels cover everything on Python 3.10 x86_64, but if a source build fails: `sudo apt-get install -y cmake libffi-dev libjpeg-dev zlib1g-dev protobuf-compiler`.
+- Plain `onnxruntime` (CPU) is installed because `tvmrt_wrapper.py` imports it to read onnx model I/O shapes via `CPUExecutionProvider`; it is not declared as a dependency anywhere else in this flow. This is not the TI-modified `onnxruntime-tidl` the standard flow uses — that is only needed for TIDL-accelerated inference, which this code path does not do.
+- **Build prereqs.** The script does not run `apt install`. Wheels cover everything on Python 3.10 x86_64, but if a source build fails: `sudo apt-get install -y cmake libffi-dev libjpeg-dev zlib1g-dev protobuf-compiler`.
 
 ## 3. Set the env (once per shell) and run
 
@@ -70,8 +70,8 @@ matched `numpy`/`scipy`/`cv2`/`tvm`/`onnxruntime-tidl`/`tidlruntime` stack in sy
 Python (3.14) for TVM-RT + TIDL inference, and the venv inherits it instead of pip
 re-installing it.
 
-**Why `--no-deps` + a separate requirements file, instead of a normal
-`pip install .[some-extra]`.** AM62D only runs audio models (TVM-RT + TIDL, no vision
+**Why use `--no-deps` and a separate requirements file instead of a normal
+`pip install .[some-extra]`?** AM62D only runs audio models (TVM-RT + TIDL, no vision
 models, no onnxruntime execution — `onnxruntime` is only opened lazily to read `.onnx`
 I/O shapes, via the pre-installed `onnxruntime-tidl`). The on-device path only actually
 imports `numpy`, `pyyaml`, `tqdm`, `colorama`, `wurlitzer`, `librosa`, `soundfile`,

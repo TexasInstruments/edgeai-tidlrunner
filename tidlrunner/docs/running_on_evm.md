@@ -2,7 +2,7 @@
 
 Model **compilation** is performed on a PC (Ubuntu Linux). Once compiled, the resulting artifacts must be made available on the EVM to run inference. This guide covers two ways to do that:
 
-1. [SCP](#option-1-scp) — copy files from PC to EVM over SSH
+1. [Clone with git](#option-1-clone-with-git) — clone the repository on the EVM and copy compiled artifacts from the PC over SSH
 2. [NFS](#option-2-nfs-mount) — mount the PC directory on the EVM over the network
 
 ---
@@ -23,7 +23,7 @@ tidlrunner-cli compile \
 
 ##### On EVM
 
-The edgeai-tidlrunner tool files must be accessible on the target EVM and installed using the `./setup_runner_evm.sh`. Then, the model + model-artifacts must be accessible to run inference on the compiled model.
+The edgeai-tidlrunner tool files must be accessible on the target EVM and installed using `./setup_runner_evm.sh`. Then, the model and model artifacts must be accessible to run inference on the compiled model.
 
 
 ---
@@ -39,7 +39,7 @@ Use `git clone` to retrieve the repository (or just the relevant subdirectories)
 git clone git@github.com:TexasInstruments/edgeai-tidlrunner.git
 ```
 
-Setup the tool: 
+Set up the tool:
 ```bash
 ./setup_runner_evm.sh
 ```
@@ -135,16 +135,17 @@ tidlrunner-cli infer \
 
 This will print performance metrics including:
 - Total number of subgraphs for the model
-- Inference latency (wall clock) -- measured at the Python user level, including Python userspace data transfer overhead  
-- Inference latency (core runtime) -- measured internally by TIDL runtime and represents a lower bound on latency
+- Inference latency (wall clock) - measured at the Python user level, including Python userspace data transfer overhead
+- Inference latency (core runtime) - measured internally by TIDL runtime and represents a lower bound on latency
 - Data copy latency for input and output tensors
-- DDR transfers per frame -- this includes system-level bandwidth, so other applications running may result in higher values
+- DDR transfers per frame - this includes system-level bandwidth, so other running applications may result in higher values
 
-To see layer-level performance on a per-frame basis, append setting `--debug_level 1`. Note that this may increase wall clock time
+To see layer-level performance on a per-frame basis, append `--debug_level 1`. Note that this may increase wall clock time.
+
 ---
 
 ## Notes
 
-- Replace `AM62A` with your actual target device (e.g., `AM69A`, `TDA4VH`). See [getting_started.md](./getting_started.md) for the full list of supported devices.
+- Replace `AM62A` with your actual target device (e.g., `AM69A`, `TDA4VH`). See [user_guide.md](./user_guide.md) for the full list of supported devices.
 - The `tidlrunner-cli infer` command requires compiled artifacts to already exist in `work_dirs/`. If they are missing, run `compile` first on the PC.
-- For a full list of inference options, see [command_line_arguments.md](./command_line_arguments.md).
+- For a full list of inference options, see [options.md](./options.md).
