@@ -79,6 +79,7 @@ class GenerateModelInspectorJSON(CompileModelBase):
             print(f'INFO: Model Inspector - skipping JSON generation (unsupported session type)')
             return
 
+
         print(f'INFO: Model Inspector - JSON generation')
 
         from ....modelinspector.data_extractor import main as gen_json
@@ -121,6 +122,7 @@ class GenerateModelInspectorHTML(CompileModelBase):
         if not _is_inspector_supported(self.settings):
             print(f'INFO: Model Inspector - skipping HTML generation (unsupported session type)')
             return
+
 
         print(f'INFO: Model Inspector - HTML generation')
         from .... import modelinspector
@@ -174,7 +176,9 @@ class UpdateModelInspectorEVMPerfJSON(CompileModelBase):
         except Exception:
             is_evm = False
 
-        if not is_evm or not _is_inspector_supported(self.settings):
+        # TVM reports cycles on host emulation too (time only on the EVM); the onnxrt path is EVM only
+        is_tvm = (self.settings.get('session', {}).get('name') == 'tvmrt')
+        if not (is_evm or is_tvm) or not _is_inspector_supported(self.settings):
             return
 
         inspector_dir = os.path.join(self.run_dir, 'inspect')
@@ -182,6 +186,20 @@ class UpdateModelInspectorEVMPerfJSON(CompileModelBase):
 
         if not os.path.exists(json_path):
             print(f'INFO: Model Inspector JSON not found at {json_path}, skipping EVM update')
+            return
+
+        if is_tvm:
+            # only when infer ran with debug_level 2 or 3 (the wrapper then sets TVM_DEBUG_LEVEL=2)
+            debug_level = self.settings.get('session', {}).get('runtime_options', {}).get('debug_level', 0) or 0
+            if debug_level not in (2, 3):
+                print('INFO: Model Inspector - no TVM performance data (set debug_level 2 or 3 to capture it)')
+                return
+            print('INFO: Model Inspector - Updating JSON with TVM layer cycles')
+            from ....modelinspector.data_extractor import update_with_tvm_perf
+            try:
+                update_with_tvm_perf(json_path, is_evm=is_evm)
+            except Exception as e:
+                print(f'INFO: Model Inspector - TVM perf update failed: {e}')
             return
 
         # 1 — EVM perf: /tmp/tidl_trace_subgraph_<N>_perf.csv

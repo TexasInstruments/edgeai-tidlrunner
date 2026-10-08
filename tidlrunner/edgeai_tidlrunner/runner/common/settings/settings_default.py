@@ -241,7 +241,8 @@ COPY_SETTINGS_DEFAULT['commands.evaluate'] = COPY_SETTINGS_DEFAULT['commands.com
 SETTINGS_DEFAULT['commands.inspect'] = SETTINGS_DEFAULT['commands.infer'] | {
     'command': {'default': None, 'type': str, '_positional':True, 'metavar': 'inspect', 'help': 'run inspect command'},
     # 'pipeline_type':                      {'dest': 'common.pipeline_type', 'default': 'inspect', 'type': str, 'metavar': 'value', 'help': 'type of pipeline to run'},
-    'analyze_level':                      {'dest': 'common.analyze_level', 'default': 2, 'type': int, 'metavar': 'value', '_gui':True, 'help': 'analyze_level - 0: basic, 1: whole model stats, 2: whole model and per layer stats'},
+    # inspect needs the per-layer float traces, so it defaults to debug_level 4 (other commands: 0)
+    'debug_level':                        SETTINGS_DEFAULT['commands.infer']['debug_level'] | {'default': 4, 'help': 'debug level for compile and infer. 4 or 5: per-layer trace comparison (default for inspect), below 4: model output comparison only'},
     'num_frames': {'dest': 'common.num_frames', 'default': 1, 'type': int, 'metavar': 'value', '_gui':True, 'help': 'number of frames to process for accuracy evaluation'},
     'act_data':                           {'dest': 'common.act_data', 'default': True, 'type': utils.str_to_bool, 'nargs': '?', 'const': True, 'metavar': 'value', 'help': 'extract activation data for model inspector visualization (enabled by default, use --act_data=false to disable)'},
     'no_inspector':                       {'dest': 'common.no_inspector', 'default': False, 'type': utils.str_to_bool, 'nargs': '?', 'const': True, 'metavar': 'value', 'help': 'skip model inspector JSON/HTML generation and updates entirely, leaving any existing inspector files untouched (disabled by default, use --no_inspector to enable)'},

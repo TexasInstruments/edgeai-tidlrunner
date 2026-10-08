@@ -102,12 +102,32 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         #
         return input_data, output
 
+    _TVM_LEVEL_SENTINEL = '_TIDLRUNNER_SET_TVM_DEBUG_LEVEL'
+
+    def _set_tvm_debug_level(self):
+        """Derive TVM_DEBUG_LEVEL from the runner's debug_level: 0 -> not set, 1 -> 1,
+        2 and 3 -> 2 (per-node cycles; TVM's own 3 only writes statistics), 4 and above -> 5
+        (tensor traces). Must run before the TVM module is loaded. A TVM_DEBUG_LEVEL exported
+        by the user (not set by us earlier in this process) always wins."""
+        if 'TVM_DEBUG_LEVEL' in os.environ and self._TVM_LEVEL_SENTINEL not in os.environ:
+            return
+        level = self.kwargs['runtime_options'].get('debug_level', 0) or 0
+        tvm_level = 0 if level <= 0 else (1 if level == 1 else (2 if level <= 3 else 5))
+        if tvm_level == 0:
+            os.environ.pop('TVM_DEBUG_LEVEL', None)
+            os.environ.pop(self._TVM_LEVEL_SENTINEL, None)
+        else:
+            os.environ['TVM_DEBUG_LEVEL'] = str(tvm_level)
+            os.environ.setdefault('TVM_RT_TRACE_BASE_PATH', '/tmp/')   # the trailing '/' is required
+            os.environ[self._TVM_LEVEL_SENTINEL] = '1'
+
     def start_inference(self):
         if self._start_inference_done:
             return self.interpreter
         #
         self.is_import = False
         self.kwargs = self._set_default_options(self.kwargs)
+        self._set_tvm_debug_level()
         self._calibration_frames = self.kwargs['runtime_options']['advanced_options:calibration_frames']
         self.kwargs['input_details'] = self._get_input_details(None, self.kwargs.get('input_details', None))
         self.kwargs['output_details'] = self._get_output_details(None, self.kwargs.get('output_details', None))
@@ -133,10 +153,6 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         sess = runtime.create(loaded_json, loaded_lib, tvm.cpu())
         sess.load_params(loaded_params)
         self.interpreter = sess
-
-        # Level 2 makes the runtime dump per-node cycles (tvm_trace_c7xgraph_perf_stats.bin).
-        # A level set by the caller (e.g. inspect, which needs tensor traces) is left alone.
-        os.environ.setdefault('TVM_DEBUG_LEVEL', '2')
 
         self._start_inference_done = True
         return self.interpreter

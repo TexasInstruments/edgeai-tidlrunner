@@ -100,11 +100,15 @@ def _move_glob(src_root, patterns, dest_root):
     return len(matches)
 
 
-def _arm_tvm_trace_env():
-    """Enable TVM traces, written to /tmp like TIDL. Must run before the TVM module is
-    loaded (i.e. from __init__, not per frame); the trailing '/' is required."""
-    os.environ['TVM_DEBUG_LEVEL'] = '5'
-    os.environ['TVM_RT_TRACE_BASE_PATH'] = '/tmp/'
+def _inspect_debug_level(kwargs):
+    """debug_level that drives inspect (it defaults to 4 for the inspect command)."""
+    return kwargs.get('session.runtime_options.debug_level', 0) or 0
+
+
+def _per_layer_trace(kwargs):
+    """Per-layer traces (and their comparison) need the float traces: debug_level 4 or 5."""
+    return 4 <= _inspect_debug_level(kwargs) <= 5
+
 
 def _pre_frame_trace_setup(is_tvm):
     """Clear stale trace files before running one inference frame."""
@@ -183,6 +187,8 @@ class CompileAnalyzeNoTIDL(compile.CompileModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
+        kargs_copy['session.runtime_options.debug_level'] = 0   # reference pass: nothing to dump
         work_path, run_dir = _modify_work_path_and_run_dir(kargs_copy, 'notidl')
         kargs_copy['common.work_path'] = work_path
         kargs_copy['session.run_dir'] = run_dir
@@ -194,7 +200,10 @@ class CompileAnalyzeNoTIDL(compile.CompileModel):
     def _prepare_model(self):
         import onnx
         super()._prepare_model()
-        if self.kwargs['common.analyze_level'] >= 2 and self.model_path.endswith('.onnx'):
+        if not self.model_path.endswith('.onnx'):
+            # Not implemented for other model formats
+            raise NotImplementedError(f"WARNING: This model format is currently not supported in {self.__class__.__name__} pipeline. ONNX model format is supported.")
+        if self._per_layer:
             # Load the original ONNX model and add intermediate outputs
             model_path = self.model_path
             onnx_model = onnx.load(model_path)
@@ -232,10 +241,6 @@ class CompileAnalyzeNoTIDL(compile.CompileModel):
             # else:
             #     onnx_model.ir_version = original_ir_version
             onnx.save(onnx_model, model_path)
-        
-        else :
-            # Not implemented for other model formats
-            raise NotImplementedError("WARNING: This model format is curretly not supported in {self.__class__.__name__} pipeline. ONNX model format is supported.")
 
     def _prepare(self):     
         # if os.path.exists(self.run_dir):
@@ -255,6 +260,8 @@ class InferAnalyzeNoTIDL(infer.InferModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
+        kargs_copy['session.runtime_options.debug_level'] = 0   # reference pass: nothing to dump
         work_path, run_dir = _modify_work_path_and_run_dir(kargs_copy, 'notidl')
         kargs_copy['common.work_path'] = work_path
         kargs_copy['session.run_dir'] = run_dir
@@ -266,7 +273,7 @@ class InferAnalyzeNoTIDL(infer.InferModel):
         super()._run()
 
         # Clean old output files from destination folders after inference (when run_data is available)
-        if self.kwargs['common.analyze_level'] >= 2 and self.run_data:
+        if self._per_layer and self.run_data:
             import glob
             for frame_idx in range(len(self.run_data)):
                 traces_root = os.path.join(self.run_dir, 'outputs_', str(frame_idx))
@@ -289,6 +296,7 @@ class CompileAnalyzeTIDL32(compile.CompileModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
         work_path, run_dir = _modify_work_path_and_run_dir(kargs_copy, 'tidl32')
         kargs_copy['common.work_path'] = work_path
         kargs_copy['session.run_dir'] = run_dir
@@ -299,7 +307,9 @@ class CompileAnalyzeTIDL32(compile.CompileModel):
             # TVM bakes debug_level into tidl.compile_model(delegate_options=...)
             # at compile time, unlike onnxrt where it's purely an infer-time
             # provider_option -- without this, TVM never emits trace files later.
-            kargs_copy['session.runtime_options.debug_level'] = 0 if kargs_copy['common.analyze_level'] == 0 else 4
+            kargs_copy['session.runtime_options.debug_level'] = _inspect_debug_level(kargs_copy)
+        else:
+            kargs_copy['session.runtime_options.debug_level'] = 0
         super().__init__(**kargs_copy)
 
     def _run(self):
@@ -312,17 +322,12 @@ class InferAnalyzeTIDL32(infer.InferModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
         work_path, run_dir = _modify_work_path_and_run_dir(kargs_copy, 'tidl32')
         kargs_copy['common.work_path'] = work_path
         kargs_copy['session.run_dir'] = run_dir
         self._is_tvm = kargs_copy.get('session.name', '') == 'tvmrt'
-        if self._is_tvm and kargs_copy['common.analyze_level'] >= 2:
-            # Must happen here, before __init__ returns -- _prepare() (called by the
-            # pipeline runner right after __init__) triggers tvm.runtime.load_module(),
-            # which is too late to still see an env var set from _run_frame. See
-            # _arm_tvm_trace_env's docstring.
-            _arm_tvm_trace_env()
-        kargs_copy['session.runtime_options.debug_level'] = 0 if kargs_copy['common.analyze_level'] == 0 else 4
+        kargs_copy['session.runtime_options.debug_level'] = _inspect_debug_level(kargs_copy)   # tvmrt wrapper maps it to TVM_DEBUG_LEVEL
         kargs_copy['session.runtime_options.tensor_bits'] = 32
         kargs_copy['common.postprocess_enable'] = False
         super().__init__(**kargs_copy)
@@ -338,7 +343,7 @@ class InferAnalyzeTIDL32(infer.InferModel):
         # the first's same-named files). Clear stale state before this run's own per-frame moves
         # (in _run_frame, invoked by super()._run() below) repopulate it.
         tvm_dest_base = os.path.join(os.path.dirname(self.run_dir), 'tvm32')
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             _clear_tree(os.path.join(self.run_dir, 'traces_'))
             if self._is_tvm:
                 _clear_tree(os.path.join(tvm_dest_base, 'traces_'))
@@ -362,11 +367,11 @@ class InferAnalyzeTIDL32(infer.InferModel):
             _ensure_relative_symlink(os.path.join(self.run_dir, 'artifacts'), tvm_dest_base, 'artifacts')
 
     def _run_frame(self, input_index, *args, **kwargs):
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             _pre_frame_trace_setup(self._is_tvm)
         #
         run_dict = super()._run_frame(input_index, *args, **kwargs)
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             tidl_dest_root = os.path.join(self.run_dir, 'traces_', str(input_index))
             tvm_dest_root = os.path.join(os.path.dirname(self.run_dir), 'tvm32', 'traces_', str(input_index))
             _post_frame_trace_move(self._is_tvm, tidl_dest_root, tvm_dest_root)
@@ -380,10 +385,13 @@ class CompileAnalyzeTIDL(compile.CompileModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
         kargs_copy['common.postprocess_enable'] = False
         if kargs_copy.get('session.name', '') == 'tvmrt':
             # See CompileAnalyzeTIDL32 for why TVM needs this at compile time too.
-            kargs_copy['session.runtime_options.debug_level'] = 0 if kargs_copy['common.analyze_level'] == 0 else 4
+            kargs_copy['session.runtime_options.debug_level'] = _inspect_debug_level(kargs_copy)
+        else:
+            kargs_copy['session.runtime_options.debug_level'] = 0
         super().__init__(**kargs_copy)
 
     def _run(self):
@@ -396,12 +404,9 @@ class InferAnalyzeTIDL(infer.InferModel):
 
     def __init__(self, **kwargs):
         kargs_copy = copy.deepcopy(kwargs)
+        self._per_layer = _per_layer_trace(kargs_copy)
         self._is_tvm = kargs_copy.get('session.name', '') == 'tvmrt'
-        if self._is_tvm and kargs_copy['common.analyze_level'] >= 2:
-            # See InferAnalyzeTIDL32.__init__ / _arm_tvm_trace_env's docstring --
-            # must happen before __init__ returns, not inside _run_frame.
-            _arm_tvm_trace_env()
-        kargs_copy['session.runtime_options.debug_level'] = 0 if kargs_copy['common.analyze_level'] == 0 else 4
+        kargs_copy['session.runtime_options.debug_level'] = _inspect_debug_level(kargs_copy)   # tvmrt wrapper maps it to TVM_DEBUG_LEVEL
         kargs_copy['common.postprocess_enable'] = False
         super().__init__(**kargs_copy)
 
@@ -411,7 +416,7 @@ class InferAnalyzeTIDL(infer.InferModel):
         # 'tvm' are new subfolders of it. Clear stale trace folders from a prior
         # inspect invocation *before* this run's own per-frame moves (in
         # _run_frame, invoked by super()._run() below) repopulate them.
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             _clear_tree(os.path.join(self.run_dir, 'tidl', 'traces_'))
             if self._is_tvm:
                 _clear_tree(os.path.join(self.run_dir, 'tvm', 'traces_'))
@@ -449,11 +454,11 @@ class InferAnalyzeTIDL(infer.InferModel):
             logger.debug('TVM inference done (no self-symlink; tidl/tvm are real subfolders)')
 
     def _run_frame(self, input_index, *args, **kwargs):
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             _pre_frame_trace_setup(self._is_tvm)
         #
         run_dict = super()._run_frame(input_index, *args, **kwargs)
-        if self.kwargs['common.analyze_level'] >= 2:
+        if self._per_layer:
             tidl_dest_root = os.path.join(self.run_dir, 'tidl', 'traces_', str(input_index))
             tvm_dest_root = os.path.join(self.run_dir, 'tvm', 'traces_', str(input_index))
             if self._is_tvm:
@@ -473,6 +478,7 @@ class InferAnalyzeFinal(compile_base.CompileModelBase):
     COPY_ARGS=COPY_SETTINGS_DEFAULT['commands.inspect']
 
     def __init__(self, **kwargs):
+        self._per_layer = _per_layer_trace(kwargs)
         super().__init__(**kwargs)
 
     def _run(self):
@@ -514,7 +520,9 @@ class InferAnalyzeFinal(compile_base.CompileModelBase):
         for k, v in comparison_patterns:
             column_start_idx = self._analyze_model_outputs(comparison_outputs_dirs[k], comparison_outputs_dirs[v], frame_worksheet, column_start_idx, k, v)
 
-        if self.kwargs['common.analyze_level'] >= 2:
+        if not self._per_layer:
+            print('INFO: per-layer trace comparison skipped (debug_level is not 4 or 5); compared model outputs only')
+        if self._per_layer:
             for k, v in comparison_patterns:
                 num_traces = len(comparison_traces_dirs[v])
                 is_tvm_native_pair = v.startswith('tvm')

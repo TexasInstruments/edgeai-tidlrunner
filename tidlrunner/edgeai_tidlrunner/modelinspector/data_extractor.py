@@ -2889,6 +2889,17 @@ def _merge_compiler_subgraphs(combined_data: Dict[str, Any], compiler_json: Dict
     compiler_subgraphs = compiler_json.get('runtime', {}).get('subgraphs', {})
 
     merged_subgraphs = copy.deepcopy(compiler_subgraphs)
+    # The compiler writes 0.0 for the cycles/time/memory of tvmgen_* layers, but nothing measures
+    # them at compile time. Report "no value" (null) so the HTML hides them; a real 0 stays a 0.
+    for sg in merged_subgraphs.values():
+        if sg.get('runtime') != 'tvm_rt':
+            continue
+        for layer in sg.get('layers', []) or []:
+            layer['performance'] = {
+                'proctime_us': None, 'kernel_cycles': None, 'core_loop_cycles': None,
+                'layer_cycles': None, 'io_cycles': None,
+                'memory': {'l2_kb': None, 'msmc_kb': None, 'ddr_kb': None, 'total_kb': None},
+            }
     injected, missing = 0, []
     for sg_id, stub in merged_subgraphs.items():
         if not sg_id.startswith('tidl_'):
@@ -3189,6 +3200,10 @@ def load_accuracy_from_result_yaml(run_dir: str) -> Dict[str, Any]:
             logger.debug(f'  NOTE: result.yaml is from target_machine={target_machine!r} '
                   f'— skipping timing fields (only valid on EVM)')
 
+        # TVM cycle counts are valid on host emulation as well (unlike time)
+        if r.get('infer_cycles_total') is not None:
+            accuracy['infer_cycles_total'] = r['infer_cycles_total']
+
         # Accuracy metrics are valid from any pipeline (evaluate always writes them)
         for key, val in r.items():
             if key.lower().startswith('accuracy') and isinstance(val, (int, float)):
@@ -3244,6 +3259,101 @@ def load_evm_perf_csv(csv_path: str) -> Dict[int, Dict[str, Any]]:
     except Exception as exc:
         logger.debug(f'WARNING: Failed to load EVM perf CSV {csv_path}: {exc}')
     return result
+
+
+_TVM_PERF_ENTRY_SIZE = 544       # see tvm/ti_example/decode_tvm_traces.py (NodePerfEntry)
+_TVM_PERF_HEADER_SIZE = 8
+_TVM_PERF_SENTINEL = 0xFFFFFFFF
+
+
+def load_tvm_perf_stats(path: str) -> Dict[int, Dict[str, Any]]:
+    """Parse tvm_trace_c7xgraph_perf_stats.bin: {tvm_ir_node_index: {'name', 'cycles'}}.
+
+    The file is an 8 byte header followed by 544 byte entries (uint32 node index, 4 bytes
+    padding, uint64 start / end / duration cycles, two 256 byte names); the last entry is a
+    sentinel carrying the total, which is skipped.
+    """
+    import struct as _struct
+    result: Dict[int, Dict[str, Any]] = {}
+    try:
+        with open(path, 'rb') as fh:
+            data = fh.read()
+        valid_count = _struct.unpack_from('<i', data, 0)[0]
+        for i in range(valid_count):
+            off = _TVM_PERF_HEADER_SIZE + i * _TVM_PERF_ENTRY_SIZE
+            if off + _TVM_PERF_ENTRY_SIZE > len(data):
+                break
+            node_idx, _start, _end, duration = _struct.unpack_from('<I4xQQQ', data, off)
+            if node_idx == _TVM_PERF_SENTINEL:
+                continue
+            name = data[off + 32:off + 32 + 256].split(b'\x00')[0].decode('utf-8', errors='replace')
+            result[node_idx] = {'name': name, 'cycles': int(duration)}
+    except Exception as exc:
+        logger.debug(f'WARNING: Failed to load TVM perf stats {path}: {exc}')
+    return result
+
+
+def update_with_tvm_perf(json_path: str, is_evm: bool = False) -> bool:
+    """Write per-layer C7x cycles of the TVM layers into the inspector JSON.
+
+    Reads tvm_trace_c7xgraph_perf_stats.bin (written to TVM_RT_TRACE_BASE_PATH, /tmp by
+    default, when the run used TVM_DEBUG_LEVEL=2). Each TVM subgraph holds one layer whose
+    layer_id is the TVM IR node index of the file's entries. Only cycles are written; on the
+    EVM the whole-model time and the cycle total also go to metadata from result.yaml.
+    Returns True if anything was updated, False (JSON untouched) when no file is found.
+    """
+    perf_path = os.path.join(os.environ.get('TVM_RT_TRACE_BASE_PATH', '/tmp/'), 'tvm_trace_c7xgraph_perf_stats.bin')
+    if not os.path.exists(perf_path):
+        logger.info('INFO: No TVM performance data found. To capture it, set debug_level 2 or 3 for infer.')
+        return False
+    perf_map = load_tvm_perf_stats(perf_path)
+    if not perf_map:
+        return False
+
+    with open(json_path, 'r', encoding='utf-8') as fh:
+        data = json.load(fh)
+
+    matched = 0
+    for subgraph in data.get('runtime', {}).get('subgraphs', {}).values():
+        if subgraph.get('runtime') != 'tvm_rt':
+            continue
+        for layer in subgraph.get('layers', []):
+            try:
+                node_idx = int(layer.get('layer_id'))
+            except (TypeError, ValueError):
+                continue
+            entry = perf_map.get(node_idx)
+            if entry is None:
+                continue
+            layer['performance'] = {
+                'layer_cycles':     entry['cycles'],
+                'kernel_cycles':    None,
+                'core_loop_cycles': None,
+                'proctime_us':      None,
+                'io_cycles':        None,
+                # TVM layers have no memory data; a JSON compiled before zeros became null may still hold 0.0
+                'memory':           {'l2_kb': None, 'msmc_kb': None, 'ddr_kb': None, 'total_kb': None},
+            }
+            if is_evm:
+                subgraph['performance_source'] = 'evm_hardware'
+            matched += 1
+    if matched == 0:
+        return False
+
+    meta = data.setdefault('metadata', {})
+    run_dir = os.path.dirname(os.path.dirname(json_path))
+    acc = load_accuracy_from_result_yaml(run_dir)
+    infer_time = meta.setdefault('infer_time', {})
+    for key in ('infer_time_subgraph_ms', 'infer_time_core_ms', 'infer_time_invoke_ms', 'infer_cycles_total'):
+        if acc.get(key) is not None:      # time keys are only present for EVM results
+            infer_time[key] = round(float(acc[key]), 3)
+    if is_evm:
+        meta['performance_source'] = 'evm_hardware'
+
+    with open(json_path, 'w', encoding='utf-8') as fh:
+        json.dump(data, fh, indent=2)
+    logger.debug(f'  TVM cycles written for {matched} layers from {perf_path}')
+    return True
 
 
 def update_with_evm_perf(json_path: str) -> bool:
@@ -3642,6 +3752,17 @@ def load_memory_data(model_dir_path: str) -> Dict[int, List[Dict[str, Any]]]:
             logger.debug(f"WARNING: Failed to load memory CSV {csv_path}: {e}")
 
     return memory_data
+
+
+def _tidl_offload_disabled(run_dir: str) -> bool:
+    """True when the run was compiled with tidl_offload=false (CPU only, nothing is accelerated)."""
+    import yaml
+    try:
+        with open(os.path.join(run_dir, 'config.yaml')) as fh:
+            cfg = yaml.safe_load(fh) or {}
+        return (cfg.get('session') or {}).get('tidl_offload', True) is False
+    except Exception:
+        return False
 
 
 def main(work_dirs_path, output_json_path, extract_activations=False):
@@ -4131,6 +4252,13 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                         'subgraph_name': subgraph_name,
                         'diagnostic_info': support_info.get('diagInfo', 'TIDL runtime not supported')
                     }
+            elif _tidl_offload_disabled(model_dir_path):
+                # CPU-only compile: nothing is accelerated, every node runs on ARM
+                unified_layer['runtime_assignment'] = {
+                    'assigned_runtime': 'arm',
+                    'subgraph_name': '',
+                    'diagnostic_info': 'TIDL offload is disabled (tidl_offload=false)'
+                }
             else:
                 # No support information - assume passed TIDL
                 unified_layer['runtime_assignment'] = {
@@ -4354,6 +4482,7 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                         # classification and clear misleading reason text.
                         onnx_layers[onnx_name]['runtime_assignment'] = {
                             'assigned_runtime': sg_runtime,
+                            'subgraph_name': f'tidl_{sg_id}' if isinstance(sg_id, int) else str(sg_id),   # same key as runtime.subgraphs
                             'reason': None  # clear "will be delegated in post-processing"
                         }
 
@@ -4570,7 +4699,10 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
             logger.debug(f"  Merging compiler-emitted subgraphs from: {model_info_json_path}")
             combined_data = _merge_compiler_subgraphs(combined_data, compiler_json)
             _apply_compiler_runtime_assignment(combined_data, compiler_json)
-            _backfill_subgraph_names(combined_data)
+
+        # Name the owning subgraph on every ONNX node that a subgraph layer maps; without a
+        # compiler model_info.json (onnxrt) nothing else fills it, and the node shows as unmapped.
+        _backfill_subgraph_names(combined_data)
 
         if tvm_native_activation:
             _attach_tvm_native_activation(combined_data, tvm_native_activation)

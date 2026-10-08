@@ -4788,7 +4788,7 @@ main {
                         <div class="chart-scroll-hint">← scroll to see all layers →</div>
                     </div>
                     <!-- Metrics Graph Section -->
-                    <div class="metrics-graph-section" style="margin-top: 2rem; padding-top: 2rem; border-top: 2px solid rgba(128, 128, 128, 0.1);">
+                    <div id="metrics-graph-section" class="metrics-graph-section" style="margin-top: 2rem; padding-top: 2rem; border-top: 2px solid rgba(128, 128, 128, 0.1);">
                         <div class="perf-chart-header">
                             <h3 title="Quantization accuracy analysis — compares FP32 vs quantized layer outputs. Higher values indicate more quantization error. Layers with high error may need higher precision or deny-listing.">Metrics Graph</h3>
                             <div class="perf-chart-controls">
@@ -5394,9 +5394,16 @@ function initPerfSubgraphSelector() {
         });
         if (hasCycles   && typeof updateCyclesChart   === 'function') updateCyclesChart(key);
         if (hasMemory   && typeof updateMemoryChart   === 'function') updateMemoryChart(key);
-        if (hasMetrics  && typeof updateMetricsChart  === 'function') {
-            const metric = document.getElementById('metric-selector');
-            updateMetricsChart(key, metric?.value || 'snr_db');
+        if (hasMetrics && typeof renderMetricsCharts === 'function') {
+            // the metrics chart renders from currentMetricsSubgraph; hide the block when this
+            // subgraph has no metrics (e.g. a layer that was not compared)
+            const metricsSec = document.getElementById('metrics-graph-section');
+            const sgHasMetrics = Array.isArray(METRICS_DATA[key]) && METRICS_DATA[key].length > 0;
+            if (metricsSec) metricsSec.style.display = sgHasMetrics ? '' : 'none';
+            if (sgHasMetrics) {
+                currentMetricsSubgraph = key;
+                renderMetricsCharts();
+            }
         }
     };
 
@@ -5957,6 +5964,22 @@ window.addEventListener('resize', function() {
 });
 
 // Initialize Cycles Chart (Grouped: Total Layer Cycles and IO Cycles side by side)
+// Clear a chart that has no data for the selected subgraph (otherwise the previous
+// subgraph's chart stays on screen and looks like it belongs to this one).
+function showNoChartData(canvasId, chart, message) {
+    if (chart) chart.destroy();
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const c = canvas.getContext('2d');
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.save();
+    c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#666';
+    c.font = '14px sans-serif';
+    c.textAlign = 'center';
+    c.fillText(message, canvas.width / 2, canvas.height / 2);
+    c.restore();
+}
+
 let cyclesChart = null;
 let activationScatterCharts = {};
 let activeCyclesTypes = new Set(['total', 'io', 'kernel']); // Default: all selected
@@ -6026,8 +6049,14 @@ function updateCyclesChart(subgraphNum) {
     const rawData = CYCLES_DATA[subgraphNum];
     if (!rawData || rawData.length === 0) {
         console.log(`No cycles data for subgraph ${subgraphNum}`);
+        // no cycle data for this subgraph (e.g. TVM layers in an inspect run): hide the block
+        const noCycSec = document.getElementById('cycles-chart-section');
+        if (noCycSec) noCycSec.style.display = 'none';
+        if (cyclesChart) { cyclesChart.destroy(); cyclesChart = null; }
         return;
     }
+    const cycSec = document.getElementById('cycles-chart-section');
+    if (cycSec) cycSec.style.display = '';
 
     // Sort by layer_num
     const data = [...rawData].sort((a, b) => a.layer_num - b.layer_num);
@@ -6040,9 +6069,10 @@ function updateCyclesChart(subgraphNum) {
     // performance_source is per-subgraph — a single run can mix EVM-measured
     // and PC-simulated subgraphs (e.g. a partial/interrupted hardware run),
     // so this can't be read from one global flag.
-    const _sgPerfSource = (typeof TIDL_LAYER_DATA !== 'undefined' &&
-        TIDL_LAYER_DATA['tidl_' + subgraphNum]) ?
-        TIDL_LAYER_DATA['tidl_' + subgraphNum].performance_source : 'pc_simulation';
+    // keys are 'tidl_N' (or the bare number) for TIDL and the full name for tvmgen_* subgraphs
+    const _sgInfo = (typeof TIDL_LAYER_DATA !== 'undefined') ?
+        (TIDL_LAYER_DATA[subgraphNum] || TIDL_LAYER_DATA['tidl_' + subgraphNum]) : null;
+    const _sgPerfSource = (_sgInfo && _sgInfo.performance_source) ? _sgInfo.performance_source : 'pc_simulation';
     const _isEVMCycles = (_sgPerfSource === 'evm_hardware');
 
     // Cycles label: show "(Rough Estimates)" for PC, no suffix for EVM —
@@ -6055,10 +6085,18 @@ function updateCyclesChart(subgraphNum) {
     // on PC-simulated ones — mirrors the 'io' dataset filter just below. Gated
     // on has_io (whether IO data exists in the report at all) so a report with
     // no IO data anywhere doesn't flash the button visible on a PC subgraph.
+    // A series with no value for any layer of THIS subgraph (null = not measured, e.g. IO and
+    // kernel cycles of a TVM layer) is neither drawn nor offered as a toggle.
+    const _hasField = (cycType) => data.some(d => d[CYCLES_TYPE_CONFIG[cycType].field] != null);
     const btnIOToggle = document.getElementById('cycles-btn-io');
     const _reportHasIO = (typeof PERF_AVAILABILITY !== 'undefined') && PERF_AVAILABILITY.has_io;
     if (btnIOToggle) {
-        btnIOToggle.style.display = (_reportHasIO && !_isEVMCycles) ? '' : 'none';
+        btnIOToggle.style.display = (_reportHasIO && !_isEVMCycles && _hasField('io')) ? '' : 'none';
+    }
+    const btnKernelToggle = document.getElementById('cycles-btn-kernel');
+    const _reportHasKernel = (typeof PERF_AVAILABILITY !== 'undefined') && PERF_AVAILABILITY.has_kernel;
+    if (btnKernelToggle) {
+        btnKernelToggle.style.display = (_reportHasKernel && _hasField('kernel')) ? '' : 'none';
     }
 
     const datasets = [];
@@ -6066,11 +6104,12 @@ function updateCyclesChart(subgraphNum) {
     for (const cycType of ['total', 'io', 'kernel']) {
         if (_isEVMCycles && cycType === 'io') continue;  // exclude IO on EVM
         if (!activeCyclesTypes.has(cycType)) continue;
+        if (!_hasField(cycType)) continue;               // not measured for this subgraph
         numDatasets++;
         const cfg = CYCLES_TYPE_CONFIG[cycType];
         datasets.push({
             label: cfg.label,
-            data: data.map(d => d[cfg.field] || 0),
+            data: data.map(d => d[cfg.field]),
             backgroundColor: cfg.color,
             borderColor: cfg.border,
             borderWidth: 1,
@@ -6238,8 +6277,14 @@ function updateMemoryChart(subgraphNum) {
     const rawData = MEMORY_DATA[subgraphNum];
     if (!rawData || rawData.length === 0) {
         console.log(`No memory data for subgraph ${subgraphNum}`);
+        // no memory data for this subgraph: do not show the memory block at all
+        const noMemSec = document.getElementById('memory-chart-section');
+        if (noMemSec) noMemSec.style.display = 'none';
+        if (memoryChart) { memoryChart.destroy(); memoryChart = null; }
         return;
     }
+    const memSec = document.getElementById('memory-chart-section');
+    if (memSec) memSec.style.display = '';
 
     const data = [...rawData].sort((a, b) => a.layer_num - b.layer_num);
     const labels = data.map(d => d.layer_num);
@@ -10197,7 +10242,7 @@ class Graph {
                         <span class="detail-value">${node.index}</span>
                     </div>` : ''}
                     ${subgraphInfo}
-                    <div class="detail-row">
+                    ${(node.type === 'Input' || node.type === 'Output' || node.type === 'Tensor') ? '' : `<div class="detail-row">
                         <span class="detail-label">Acceleration</span>
                         <span class="detail-value">
                             <span class="support-badge ${(node.assigned_runtime || (node.tidl_supported ? 'tidl_rt' : 'arm')) === 'arm' ? 'non-accelerated' : 'supported'}">
@@ -10207,7 +10252,7 @@ class Graph {
                                 :                                        'ARM (Not Accelerated)'}
                             </span>
                         </span>
-                    </div>
+                    </div>`}
                     ${reasonHTML}
                 </div>
                 <div class="detail-section">
@@ -12051,6 +12096,8 @@ function initRuntimeDropdowns(graph) {
     // Bucket nodes by assigned_runtime
     const buckets = { tidl_rt: [], tvm_rt: [], arm: [] };
     nodes.forEach(n => {
+        // model Input/Output nodes are tensors, they have no accelerated / not accelerated status
+        if (n.type === 'Input' || n.type === 'Output' || n.type === 'Tensor') return;
         const rt = n.assigned_runtime || (n.tidl_supported ? 'tidl_rt' : 'arm');
         if (buckets[rt]) buckets[rt].push(n);
     });

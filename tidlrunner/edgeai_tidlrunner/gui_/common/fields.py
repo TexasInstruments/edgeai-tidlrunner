@@ -126,7 +126,6 @@ _EXPLICIT_CHOICES: Dict[str, List[str]] = {
     # 'enable_tfr_optimization': ['0', '1'],
     # 'pipeline_type': ['compile', 'infer', 'optimize', 'extract', 'package'],
     # 'capture_log': ['adaptive', 'True', 'False'],
-    # 'analyze_level': ['0', '1', '2'],
     # 'graph_optimization_level': ['0', '1', '2', '99'],
     # 'simplify_mode': ['pre', 'post', 'all', 'None'],
     # 'shape_inference_mode': ['pre', 'post', 'all', 'None'],

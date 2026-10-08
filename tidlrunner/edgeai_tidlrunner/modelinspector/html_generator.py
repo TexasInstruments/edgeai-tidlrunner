@@ -1255,16 +1255,18 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
 
                 if not has_xlsx_metrics and layer_type not in ('TIDL_DataLayer', 'TIDL_DataConvertLayer'):
                     am = _layer_act_metrics(tidl_layer, run_dir)
-                    if am:
+                    # A layer with no measured metrics gets no row (not a row of zeros); a missing
+                    # single value stays null, so a real 0 can be told apart from "no value".
+                    if am and any(am.get(k) is not None for k in ('snr_db', 'mae', 'mae_relative', 'median_abs_diff', 'max_abs_diff')):
                         act_metrics_list.append({
                             'subgraph': sg_id,
                             'tidl_layer_id': layer_id,
                             'onnx_layer': layer_name,
-                            'snr_db': am.get('snr_db', 0),
-                            'mean_abs_diff': am.get('mae', 0),
-                            'mean_abs_rel_diff': am.get('mae_relative', 0),
-                            'median_abs_diff': am.get('median_abs_diff', 0),
-                            'max_abs_diff': am.get('max_abs_diff', 0),
+                            'snr_db': am.get('snr_db'),
+                            'mean_abs_diff': am.get('mae'),
+                            'mean_abs_rel_diff': am.get('mae_relative'),
+                            'median_abs_diff': am.get('median_abs_diff'),
+                            'max_abs_diff': am.get('max_abs_diff'),
                         })
 
                 # Performance data
@@ -1281,10 +1283,11 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                         cycles_list.append({
                             'layer_num': layer_id,
                             'layer_type': layer_type,
-                            'kernelOnlyCycles': infer_time_data.get('kernel_cycles') or 0,
-                            'coreLoopCycles':   infer_time_data.get('core_loop_cycles') or 0,
-                            'layerCycles':      infer_time_data.get('layer_cycles') or 0,
-                            'ioCycles':         infer_time_data.get('io_cycles') or 0,
+                            # null stays null: "not measured" is different from a real 0 cycles
+                            'kernelOnlyCycles': infer_time_data.get('kernel_cycles'),
+                            'coreLoopCycles':   infer_time_data.get('core_loop_cycles'),
+                            'layerCycles':      infer_time_data.get('layer_cycles'),
+                            'ioCycles':         infer_time_data.get('io_cycles'),
                         })
 
                     mem = perf.get('memory') or {}
