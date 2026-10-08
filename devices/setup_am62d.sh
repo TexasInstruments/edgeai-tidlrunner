@@ -61,7 +61,7 @@ fi
 
 # C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. Version/URL mirror
 # download.py:404 / :785 (the standard flow's source of truth); it only fetches
-# this on the 11.2.x/11.2 paths, so don't rely on setup_runner_pc.sh for it.
+# this on the 11.2.16/11.2 paths, so don't rely on setup_runner_pc.sh for it.
 _CGT_VER="${C7X_CGT_VERSION:-5.0.0.LTS}"
 _CGT_NAME="ti-cgt-c7000_${_CGT_VER}"
 _CGT_FILE="ti_cgt_c7000_${_CGT_VER}_linux-x64_installer.bin"
