@@ -22,6 +22,10 @@ Use these scripts depending on where and how you run:
 - EVM setup: `./setup_runner_evm.sh`
 - Optional dataset extras: `./setup_runner_extra_pc.sh`
 
+### Setup and versioning
+
+Before running setup, read [setup.md](./tidlrunner/docs/setup.md). Pay particular attention to the [Branching and versioning strategy](./tidlrunner/docs/setup.md#branching-and-versioning-strategy) and [Version compatibility](./tidlrunner/docs/setup.md#version-compatibility-important-information) subsections. Each git branch is tied to a specific tidl-tools version, and model artifacts compiled with a tidl-tools version that differs from the one on the EVM/device will not run. This is the easiest place to trip up.
+
 ### Getting started
 
 Please go through the documentation of [tidlrunner](tidlrunner) to get started with this repository.
