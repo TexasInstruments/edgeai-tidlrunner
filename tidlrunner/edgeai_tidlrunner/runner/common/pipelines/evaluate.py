@@ -38,10 +38,13 @@ from edgeai_tidlrunner.rtwrapper.core import presets
 
 from ...common import utils
 from ..settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
+from ..settings.constants import TaskType
 from ..blocks import postprocess
 from ..blocks import dataloaders
 from ..blocks import sessions
 from . import infer
+
+_LM_TASK_TYPES = (TaskType.TASK_TYPE_LLM, TaskType.TASK_TYPE_VLM)
 
 
 class InferEvaluate(infer.InferModel):
@@ -51,7 +54,18 @@ class InferEvaluate(infer.InferModel):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
+    def _prepare(self):
+        # LMEvaluate handles LLM/VLM; skip the whole vision prepare/session/dataloader setup
+        if self.kwargs.get('common.task_type', None) in _LM_TASK_TYPES:
+            return
+        super()._prepare()
+
     def _run(self):
+        # LMEvaluate handles LLM/VLM task types; skip here to avoid running vision inference on LM models
+        task_type = self.kwargs.get('common.task_type', None)
+        if task_type in _LM_TASK_TYPES:
+            return
+
         print(f'INFO: starting model accuracy evaluation')
         common_kwargs = self.settings[self.common_prefix]
         if common_kwargs['incremental']:

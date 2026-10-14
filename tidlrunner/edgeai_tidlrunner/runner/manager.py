@@ -195,7 +195,10 @@ class PipelineManager(PipelineBase):
             provided_arg_names = kwargs_with_defaults.pop('_provided_args', set())
             provided_kwargs = {k:kwargs_with_defaults[k] for k in provided_arg_names}
                         
-            config_path = kwargs_with_defaults.get('common.config_path', None)
+            # --config is a short alias for --config_path; resolve either key
+            config_path = kwargs_with_defaults.get('common.config_path', None) or kwargs_with_defaults.get('config', None)
+            if config_path:
+                kwargs_with_defaults['common.config_path'] = config_path
             model_path = kwargs_with_defaults.get('session.model_path', None)
             pipeline_type = kwargs_with_defaults.get('common.pipeline_type', None)
             if config_path:

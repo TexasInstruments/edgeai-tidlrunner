@@ -51,6 +51,8 @@ class TaskType:
     TASK_TYPE_DISPARITY_ESTIMATION = 'disparity_estimation'
     TASK_TYPE_AUDIO_CLASSIFICATION = 'audio_classification'
     TASK_TYPE_AUDIO_SPEECHENHANCEMENT = 'audio_speechenhancement'
+    TASK_TYPE_LLM = 'llm'
+    TASK_TYPE_VLM = 'vlm'
 
 
 TaskTypeShortNames = {
@@ -65,6 +67,8 @@ TaskTypeShortNames = {
     TaskType.TASK_TYPE_DISPARITY_ESTIMATION: 'sd',
     TaskType.TASK_TYPE_AUDIO_CLASSIFICATION: 'ac',
     TaskType.TASK_TYPE_AUDIO_SPEECHENHANCEMENT: 'ase',
+    TaskType.TASK_TYPE_LLM: 'llm',
+    TaskType.TASK_TYPE_VLM: 'vlm',
 }
 
 

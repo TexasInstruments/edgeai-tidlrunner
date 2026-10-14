@@ -134,7 +134,10 @@ def upgrade_kwargs(**kwargs):
         kwargs_out.pop('session.session_name', None)
     #
     # override session.name based on model_ext and session_type_dict
-    if (kwargs_out.get('session.name', None) is None) and model_path:
+    # LLM/VLM models do not use a TIDL session; skip extension-based auto-detection for them.
+    _lm_task_types = ('llm', 'vlm')
+    if (kwargs_out.get('session.name', None) is None) and model_path \
+            and kwargs_out.get('common.task_type', None) not in _lm_task_types:
         model_ext = os.path.splitext(model_path)[1][1:] if model_path else None
         session_type_dict = kwargs_out.get('common.session_type_dict', None)
         session_type_dict = utils.str_to_literal(session_type_dict)

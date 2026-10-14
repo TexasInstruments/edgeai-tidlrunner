@@ -191,12 +191,16 @@ register_help(
 )(SETTINGS_DEFAULT['commands.compile'])
 
 COPY_SETTINGS_DEFAULT['commands.compile'] = COPY_SETTINGS_DEFAULT['common.basic'] | COPY_SETTINGS_DEFAULT['commands.surgery'] | {
-    'session.data_layout': 'preprocess.data_layout', 
+    'session.data_layout': 'preprocess.data_layout',
     'postprocess.data_layout': 'preprocess.data_layout',
     'session.runtime_options.object_detection:confidence_threshold': 'postprocess.detection_threshold',
     'session.runtime_options.object_detection:top_k': 'postprocess.detection_top_k',
     'session.runtime_options.object_detection:nms_threshold': 'postprocess.detection_nms_threshold',
     'session.runtime_options.object_detection:keep_top_k': 'postprocess.detection_keep_top_k',
+    # --config is a short alias for --config_path; copy it here so all compile-derived pipelines
+    # (infer, evaluate, inspect, etc.) recognise it.  Only present when explicitly passed
+    # because its ARGS_DICT entry uses argparse.SUPPRESS as default.
+    'common.config_path': 'config',
 }
 
 ##########################################################################

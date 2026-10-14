@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLM Inference Demo</title>
+    <link rel="stylesheet" href="/static/vlm_styles.css">
+</head>
+<body>
+    <div class="app">
+        <!-- Left Panel: Image & Controls -->
+        <aside class="sidebar">
+            <!-- Header -->
+            <div class="sidebar-header">
+                <img src="/static/logo/logo.png" alt="Logo" class="logo" onerror="this.style.display='none'">
+                <span class="title">VLM Demo</span>
+                <span class="status" id="status-text">●</span>
+            </div>
+            <!-- Model -->
+            <div class="section">
+                <div class="section-header">Model</div>
+                <select id="model-select" class="select">
+                    <option value="">Select model...</option>
+                </select>
+                <button id="load-model-btn" class="btn-primary" disabled>Load</button>
+                <div id="model-status" class="model-status"></div>
+            </div>
+
+            <!-- Drop Zone -->
+            <div id="drop-zone" class="drop-zone">
+                <div class="section-header">Drop Image</div>
+                <span class="drop-icon">📷</span>
+                <span class="drop-text">Drop image here</span>
+                <span class="drop-hint">or click to browse</span>
+                <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" hidden>
+            </div>
+
+            <!-- Selected Images -->
+            <div class="selected-images" id="selected-images-container">
+                <div class="section-header">
+                    <span>Selected Images</span>
+                    <span class="selection-limit">(max 4)</span>
+                </div>
+                <div id="selected-images-preview" class="selected-images-preview">
+                    <span class="placeholder">No images selected</span>
+                </div>
+                <div class="selection-controls">
+                    <span id="selection-info" class="selection-info"></span>
+                    <button id="clear-selection-btn" class="btn-icon" disabled title="Clear all">✕</button>
+                </div>
+            </div>
+
+
+            <!-- Gallery -->
+            <div class="section">
+                <div class="section-header">
+                    <span>Gallery</span>
+                    <span id="gallery-count" class="count"></span>
+                </div>
+                <div id="gallery-grid" class="gallery">
+                    <span id="no-images-text" class="empty-text">No images</span>
+                </div>
+            </div>
+
+            <!-- Settings (Collapsible) -->
+            <details class="section">
+                <summary class="section-header">Settings</summary>
+                <div class="settings">
+                    <label>Max Tokens: <span id="max-tokens-value">1024</span>
+                        <input type="range" id="max-tokens" min="50" max="2048" value="1024" step="50">
+                    </label>
+                    <label>Temperature: <span id="temperature-value">0.6</span>
+                        <input type="range" id="temperature" min="0.1" max="2.0" value="0.6" step="0.1">
+                    </label>
+                    <label>Top-K: <span id="top-k-value">50</span>
+                        <input type="range" id="top-k" min="1" max="100" value="50" step="1">
+                    </label>
+                    <label>Top-P: <span id="top-p-value">0.95</span>
+                        <input type="range" id="top-p" min="0.1" max="1.0" value="0.95" step="0.05">
+                    </label>
+                    <label>Rep Penalty: <span id="rep-penalty-value">1.1</span>
+                        <input type="range" id="rep-penalty" min="1.0" max="2.0" value="1.1" step="0.05">
+                    </label>
+                </div>
+            </details>
+        </aside>
+
+        <!-- Right Panel: Chat -->
+        <main class="main">
+            <!-- Chat Header -->
+            <header class="chat-header">
+                <h1>VLM Inference on AM69A</h1>
+                <span id="stats" class="stats"></span>
+            </header>
+
+            <!-- Chat Messages -->
+            <div id="chat-container" class="chat">
+                <div class="message system">
+                    <div class="message-content">
+                        Welcome! Upload an image, load a model, then ask questions.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input -->
+            <div class="input-area">
+                <textarea id="user-input" placeholder="Ask about the image..." rows="2" disabled></textarea>
+                <button id="send-btn" class="btn-send" disabled>
+                    <span id="send-text">Send</span>
+                    <span id="send-icon">→</span>
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/vlm_app.js"></script>
+</body>
+</html>

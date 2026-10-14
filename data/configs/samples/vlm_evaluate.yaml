@@ -1,0 +1,42 @@
+# Sample config for VLM accuracy evaluation via lmms-eval.
+# Usage:
+#   tidlrunner-cli evaluate --config data/configs/samples/vlm_evaluate.yaml
+#   tidlrunner-cli evaluate --config data/configs/samples/vlm_evaluate.yaml --lm_limit 10
+
+task_type: vlm
+
+session:
+  model_path: /home/tidl_algo/work/local_llm_server/benchmark_llm_vlm/edgeai_lm_benchmark/models/vlm/onnx/Qwen3_VL     # path to ONNX VLM directory
+  lm_type: vlm
+
+  # ORT execution settings
+  lm_execution_provider: CUDAExecutionProvider  # CUDAExecutionProvider | CPUExecutionProvider
+  lm_device_id: 0          # GPU device index
+
+  # Generation settings
+  lm_temperature: 0.0      # 0.0 = greedy decoding
+  lm_max_new_tokens: 512   # max tokens to generate per response
+
+  # Image pixel bounds (null = use model's built-in defaults)
+  lm_min_pixels: null
+  lm_max_pixels: null
+
+common:
+  # lmms-eval task names (comma-separated)
+  # Examples: mme, mmbench, seedbench, mmmu, pope
+  lm_tasks: mme
+
+  lm_batch_size: 1         # lmms_eval typically requires batch_size=1
+  lm_limit: null           # cap samples: integer = absolute, float < 1.0 = fraction
+  lm_log_samples: false    # save per-sample outputs alongside results
+
+  # Output directory naming (auto-detected from model path when null)
+  lm_model_name: null
+  lm_variant: null
+  lm_verbosity: INFO       # DEBUG | INFO | WARNING | ERROR
+
+  # General tidlrunner settings
+  work_path: ./work_dirs/{run_label}/{pipeline_type}/{task_type}
+  run_dir: '{work_path}/{model_id}_{model_name}'
+  pipeline_type: evaluate
+  incremental: false
