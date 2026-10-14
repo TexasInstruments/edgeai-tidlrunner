@@ -40,7 +40,6 @@ dependencies = [
     "plyfile",
     "h5py",
     "numpy<2",
-    "opencv-python-headless<5",
     "onnx==1.18.0",
     "protobuf<5",
     "tflite==2.18",
@@ -56,6 +55,7 @@ pc = [
     "onnxslim==0.1.95",
     "onnx-graphsurgeon==0.6.1",
     "nuscenes-devkit", ## nuscenes-devkit needs to be moved to main requirements after figuring out on how to install on evm
+    "opencv-python<5", ## opencv already comes pre-installed on EVM with SDK
 ]
 
 evm = [
