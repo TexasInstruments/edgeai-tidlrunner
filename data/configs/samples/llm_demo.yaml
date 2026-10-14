@@ -27,7 +27,4 @@ session:
   lm_port: 8003
 
 common:
-  work_path: ./work_dirs/{run_label}/{pipeline_type}/{task_type}
-  run_dir: '{work_path}/{model_id}_{model_name}'
   pipeline_type: demo
-  incremental: false

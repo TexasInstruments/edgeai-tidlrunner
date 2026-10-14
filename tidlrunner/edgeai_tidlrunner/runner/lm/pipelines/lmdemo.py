@@ -27,7 +27,6 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-import os
 import sys
 import traceback
 from pathlib import Path
@@ -142,7 +141,6 @@ class LMDemo(CommonPipelineBase):
             )
 
         self._infer_config_path = infer_config
-        os.makedirs(self.run_dir, exist_ok=True)
 
     def _run(self):
         if self._demo_skip:
