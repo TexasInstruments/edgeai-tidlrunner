@@ -95,8 +95,8 @@ class TFLiteRuntimeWrapper(BaseRuntimeWrapper):
         #
         input_details = self.kwargs['input_details']
         output_details = self.kwargs['output_details']
-        for (input_detail, c_data_entry) in zip(input_details, input_data):
-            self._set_tensor(input_detail, c_data_entry)
+        for input_detail in input_details:
+            self._set_tensor(input_detail, input_data[input_detail['name']])
         #
         # output_details is not mandatory, output_keys can be None
         output_keys = output_keys or [d_info['name'] for d_info in self.kwargs['output_details']]
@@ -133,7 +133,8 @@ class TFLiteRuntimeWrapper(BaseRuntimeWrapper):
         if not isinstance(input_data, (list,tuple)):
             input_data = (input_data,)
 
-        return input_data
+        input_details = self.kwargs['input_details']
+        return {d_info['name']:dat for d_info, dat in zip(input_details,input_data)}
 
     def _set_tensor(self, model_input, tensor):
         if model_input['type'] == np.int8  or model_input['type'] == str(np.int8):
