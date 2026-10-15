@@ -2,10 +2,10 @@
 """
 Unified ONNX Runtime Inference Script for LLM / VLM / VLA models.
 
-Reads an infer_config.json that fully describes the model components,
-pipeline execution order, preprocessing, prompt format, generation parameters,
-and runtime options.  No model-specific code paths — everything is driven by
-the config.
+Reads a pipeline_config.json that describes model components, pipeline
+execution order, and decoder export-specific flags.  KV cache structure
+and token IDs are derived at runtime from the ONNX decoder and model files.
+No model-specific code paths — everything is driven by the config.
 
 Supports:
   - LLM  : single decoder component (input_ids or inputs_embeds)
@@ -19,7 +19,7 @@ Usage:
   python unified_inference.py -m test_model/onnx -p "Describe this image" -i wolf.jpg
 
 Module layout:
-  config.py   — ModelZooConfig      (infer_config.json loading + accessors)
+  config.py   — ModelZooConfig      (pipeline_config.json loading + runtime patching)
   loader.py   — OnnxComponentLoader (ONNX session creation with provider fallback)
   utils.py    — PromptFormatter, KVCacheManager, PositionIDsBuilder, TokenSampler
   unified_inference.py — UnifiedInference (orchestrates the above) + CLI
@@ -27,6 +27,7 @@ Module layout:
 
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -71,8 +72,10 @@ class UnifiedInference:
             _pp_name = self.cfg.components.get("vision_encoder", {}).get("preprocessor", "")
             print(f"[Preprocess] loaded blocks/preprocess/{_pp_name}.py ✓")
 
-        # 4. Load HF tokenizer (+ AutoProcessor for VLMs)
+        # 4. Load HF tokenizer (+ AutoProcessor for VLMs), then fill in
+        #    eos/image token IDs from model config files if absent from pipeline_config.
         self._load_tokenizer_processor()
+        self.cfg.patch_token_ids_from_files()
 
         # 5. Load safetensors embedding weight (EdgeLLM models store embed_tokens as .safetensors)
         self._embed_weight: Optional[np.ndarray] = None
@@ -121,7 +124,14 @@ class UnifiedInference:
         return mod
 
     def _introspect_decoder(self):
-        """Read decoder ONNX metadata to determine actual input/output names."""
+        """
+        Read decoder ONNX metadata: input/output names, decoder flags, and
+        KV cache structure (num_layers, num_kv_heads, head_dim, dtype, patterns).
+
+        KV values are derived from ONNX output shapes and patched into
+        ModelZooConfig via patch_from_onnx() so the rest of the inference
+        pipeline can read them from cfg as usual.
+        """
         decoder = self.sessions.get("decoder")
         if decoder is None:
             raise RuntimeError("Decoder component not loaded — cannot run inference")
@@ -130,10 +140,10 @@ class UnifiedInference:
         self._decoder_output_names = [o.name for o in decoder.get_outputs()]
 
         ins = set(self._decoder_input_names)
-        self._uses_embeds      = "inputs_embeds" in ins
-        self._uses_input_ids   = "input_ids"     in ins
+        self._uses_embeds      = "inputs_embeds"  in ins
+        self._uses_input_ids   = "input_ids"      in ins
         self._needs_attn_mask  = "attention_mask" in ins
-        self._needs_pos_ids    = "position_ids"  in ins
+        self._needs_pos_ids    = "position_ids"   in ins
         self._uses_seqlens_k   = self.cfg.attention_scheme == "seqlens_k" or "seqlens_k" in ins
         self._needs_last_token = self.cfg.logits_selection == "last_token_gather" or "last_token_ids" in ins
         self._needs_rope_cache = "rope_cos_cache" in ins
@@ -142,6 +152,47 @@ class UnifiedInference:
         self._rope_sin: Optional[np.ndarray] = None
         if self._needs_rope_cache:
             self._rope_cos, self._rope_sin = self._build_rope_cache()
+
+        # ── Derive KV cache structure from ONNX output shapes ────────────────
+        # Match output names like: present.0.key  present.0.value  kv.0.key …
+        _ort_to_np_dtype = {
+            "tensor(float)":   "float32",
+            "tensor(float16)": "float16",
+            "tensor(half)":    "float16",
+        }
+        kv_key_outs = sorted(
+            [o for o in decoder.get_outputs()
+             if re.search(r"(present|kv).*key", o.name, re.IGNORECASE)],
+            key=lambda o: o.name,
+        )
+        kv_key_ins = sorted(
+            [i for i in decoder.get_inputs()
+             if re.search(r"past.*key", i.name, re.IGNORECASE)],
+            key=lambda i: i.name,
+        )
+
+        if kv_key_outs:
+            first        = kv_key_outs[0]
+            shape        = first.shape    # [batch, num_kv_heads, seq, head_dim]
+            num_kv_heads = int(shape[1]) if (len(shape) > 1 and isinstance(shape[1], int)) else 8
+            head_dim     = int(shape[3]) if (len(shape) > 3 and isinstance(shape[3], int)) else 128
+            kv_dtype     = _ort_to_np_dtype.get(first.type, "float32")
+            out_key_pat  = re.sub(r"\d+", "{i}", first.name)
+            out_val_pat  = re.sub(r"\.key$", ".value", out_key_pat)
+            num_layers   = len(kv_key_outs)
+
+            in_key_pat = (re.sub(r"\d+", "{i}", kv_key_ins[0].name)
+                          if kv_key_ins else "past_key_values.{i}.key")
+            in_val_pat = re.sub(r"\.key$", ".value", in_key_pat)
+
+            self.cfg.patch_from_onnx(
+                num_layers=num_layers, num_kv_heads=num_kv_heads,
+                head_dim=head_dim, kv_dtype=kv_dtype,
+                in_key_pat=in_key_pat, in_val_pat=in_val_pat,
+                out_key_pat=out_key_pat, out_val_pat=out_val_pat,
+            )
+            print(f"[KVCache] layers={num_layers}  kv_heads={num_kv_heads}"
+                  f"  head_dim={head_dim}  dtype={kv_dtype}")
 
         if self.verbose:
             print(f"[Decoder] inputs:  {self._decoder_input_names}")

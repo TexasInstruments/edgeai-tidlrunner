@@ -1,5 +1,16 @@
 """
-ModelZooConfig — loads and exposes fields from an infer_config.json file.
+ModelZooConfig — loads and exposes fields from a pipeline_config.json file.
+
+pipeline_config.json is a minimal config that contains only what cannot be
+derived from ONNX introspection or the tokenizer:
+  • Component ONNX file names and the preprocessor name for the vision encoder
+  • Pipeline execution order and stage definitions
+  • Decoder export-specific flags (position_ids.mode, attention_scheme, logits_selection)
+  • Provider priority
+
+KV cache structure (num_layers, num_kv_heads, head_dim, dtype, name patterns)
+and token IDs (eos, image) are filled in at runtime via patch_from_onnx() and
+patch_token_ids_from_files() after the ONNX sessions and tokenizer are loaded.
 """
 
 import json
@@ -8,22 +19,25 @@ from typing import Dict, List, Optional
 
 
 class ModelZooConfig:
-    """Load and validate an infer_config.json file."""
+    """Load and validate a pipeline_config.json file."""
 
     SUPPORTED_VERSIONS = {"1.0"}
 
     def __init__(self, config_path: str):
         p = Path(config_path).resolve()
         if p.is_dir():
-            direct = p / "infer_config.json"
-            llm_sub = p / "llm" / "infer_config.json"
-            if direct.exists():
-                p = direct
-            elif llm_sub.exists():
-                p = llm_sub
+            # Check model dir directly, then llm/ subdir (EdgeLLM split layout)
+            candidates = [
+                p / "pipeline_config.json",
+                p / "llm" / "pipeline_config.json",
+            ]
+            for candidate in candidates:
+                if candidate.exists():
+                    p = candidate
+                    break
             else:
                 raise FileNotFoundError(
-                    f"No infer_config.json found in {p} or {p / 'llm'}"
+                    f"No pipeline_config.json found in {p} or {p / 'llm'}"
                 )
         self.config_path = p
         self.model_dir = self.config_path.parent
@@ -31,14 +45,13 @@ class ModelZooConfig:
         with open(self.config_path) as f:
             self._raw = json.load(f)
 
-        version = self._raw.get("model_zoo_version", "1.0")
+        version = self._raw.get("pipeline_version", "1.0")
         if version not in self.SUPPORTED_VERSIONS:
             raise ValueError(
-                f"Unsupported model_zoo_version '{version}'. "
-                f"Supported: {self.SUPPORTED_VERSIONS}"
+                f"Unsupported pipeline_version '{version}'. Supported: {self.SUPPORTED_VERSIONS}"
             )
 
-        self.model         = self._raw["model"]
+        self.model         = self._raw.get("model", {})
         self.components    = self._raw["components"]
         self.pipeline      = self._raw["pipeline"]
         self.preprocessing = self._raw.get("preprocessing", {})
@@ -143,8 +156,6 @@ class ModelZooConfig:
                              "tokenizer": {"dir": "${model_dir}"} },
                 "split":  { "paths": {"visual": "visual", "llm": "llm"},
                              "tokenizer": {"dir": "${llm}"} },
-                "custom": { "paths": {"visual": "/abs/visual", "llm": "/abs/llm"},
-                             "tokenizer": {"dir": "/abs/llm"} }
             }
         """
         layout_name = self._raw.get("layout")
@@ -201,9 +212,13 @@ class ModelZooConfig:
         return {}
 
     def component_run_when(self, name: str) -> str:
+        # Priority: stage entry → component definition → legacy pipeline[name] → "always"
         stage = self._stage_for_component(name)
-        if stage:
-            return stage.get("run_when", "always")
+        if stage and "run_when" in stage:
+            return stage["run_when"]
+        comp_entry = self.components.get(name, {})
+        if "run_when" in comp_entry:
+            return comp_entry["run_when"]
         return self.pipeline.get(name, {}).get("run_when", "always")
 
     def component_run_phase(self, name: str) -> str:
@@ -211,3 +226,89 @@ class ModelZooConfig:
 
     def component_run_frequency(self, name: str) -> Optional[Dict]:
         return self._stage_for_component(name).get("run_frequency")
+
+    # ---- runtime patching -------------------------------------------------------
+    # KV cache structure and token IDs are not stored in pipeline_config.json —
+    # they are derived at runtime and injected here so the rest of the inference
+    # pipeline can read them from cfg as usual.
+
+    def patch_from_onnx(
+        self,
+        num_layers: int,
+        num_kv_heads: int,
+        head_dim: int,
+        kv_dtype: str,
+        in_key_pat: str,
+        in_val_pat: str,
+        out_key_pat: str,
+        out_val_pat: str,
+    ) -> None:
+        """
+        Fill in KV cache parameters derived from ONNX decoder introspection.
+        Uses setdefault — values already present in pipeline_config are never overwritten.
+        """
+        decoder = self._raw["components"].setdefault("decoder", {})
+        kv = decoder.setdefault("kv_cache", {})
+        kv.setdefault("num_layers",          num_layers)
+        kv.setdefault("num_kv_heads",        num_kv_heads)
+        kv.setdefault("head_dim",            head_dim)
+        kv.setdefault("dtype",               kv_dtype)
+        kv.setdefault("input_key_pattern",   in_key_pat)
+        kv.setdefault("input_value_pattern", in_val_pat)
+        kv.setdefault("output_key_pattern",  out_key_pat)
+        kv.setdefault("output_value_pattern",out_val_pat)
+        self.components = self._raw["components"]
+
+    def patch_token_ids_from_files(self) -> None:
+        """
+        Fill in eos_token_id and image_token_id from model config files when
+        they are absent from pipeline_config.json.
+        Called after the tokenizer is loaded.
+        """
+        model = self._raw.setdefault("model", {})
+
+        def _load(path: Path) -> Dict:
+            try:
+                if path.exists():
+                    with open(path) as f:
+                        return json.load(f)
+            except Exception:
+                pass
+            return {}
+
+        search_dirs = list({self.model_dir, self.tokenizer_dir})
+
+        # eos_token_id
+        if not model.get("eos_token_id"):
+            for d in search_dirs:
+                genai = _load(d / "genai_config.json")
+                eos = genai.get("model", {}).get("eos_token_id")
+                if eos is None:
+                    eos = _load(d / "config.json").get("eos_token_id")
+                if eos is not None:
+                    model["eos_token_id"] = eos if isinstance(eos, list) else [eos]
+                    break
+
+        # image_token_id (VLM only)
+        if not model.get("image_token_id") and "vision_encoder" in self.components:
+            for d in search_dirs:
+                img_id = (_load(d / "config.json").get("image_token_id")
+                          or _load(d / "genai_config.json").get("model", {}).get("image_token_id"))
+                if img_id is not None:
+                    model["image_token_id"] = img_id
+                    break
+            # Fallback: scan tokenizer_config added_tokens_decoder
+            if not model.get("image_token_id"):
+                for d in search_dirs:
+                    added = _load(d / "tokenizer_config.json").get("added_tokens_decoder", {})
+                    for tok_id_str, info in added.items():
+                        content = info.get("content", "") if isinstance(info, dict) else str(info)
+                        if "image_pad" in content.lower() or (
+                            "image" in content.lower() and "pad" in content.lower()
+                        ):
+                            model["image_token_id"] = int(tok_id_str)
+                            break
+                    if model.get("image_token_id"):
+                        break
+
+        self.model = model

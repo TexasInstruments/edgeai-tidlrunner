@@ -36,7 +36,7 @@ Unified server for both LLM and VLM modes:
     /api/upload_image, /api/gallery/*, /api/vlm_chat
 
 Both modes use UnifiedInference from unified_inference.py.
-Invoked via DemoServer(host, port, infer_config_path, lm_type='llm').run().
+Invoked via DemoServer(host, port, pipeline_config_path, lm_type='llm').run().
 """
 
 import os
@@ -302,10 +302,10 @@ class ImageGalleryManager:
 # ---------------------------------------------------------------------------
 
 class ModelManager:
-    """Thread-safe model holder. Model is pre-loaded from infer_config_path."""
+    """Thread-safe model holder. Model is pre-loaded from pipeline_config_path."""
 
-    def __init__(self, infer_config_path: str, lm_type: str = "llm"):
-        self.infer_config_path = infer_config_path
+    def __init__(self, pipeline_config_path: str, lm_type: str = "llm"):
+        self.pipeline_config_path = pipeline_config_path
         self.lm_type = lm_type
         self.current_model: UnifiedInference = None
         self._lock = threading.Lock()
@@ -328,15 +328,15 @@ class ModelManager:
     def ensure_loaded(self):
         """Load the model at server start."""
         if self.current_model is None:
-            print(f"Loading model from {self.infer_config_path} ...")
-            self.current_model = UnifiedInference(self.infer_config_path)
-            print(f"  Model loaded: {self.current_model.cfg.model['name']}")
+            print(f"Loading model from {self.pipeline_config_path} ...")
+            self.current_model = UnifiedInference(self.pipeline_config_path)
+            print(f"  Model loaded: {self.current_model.cfg.model.get('name', self.current_model.cfg.model_dir.name)}")
 
-    def reload(self, infer_config_path: str):
-        print(f"Loading model from {infer_config_path} ...")
-        self.current_model = UnifiedInference(infer_config_path)
-        self.infer_config_path = infer_config_path
-        print(f"  Model loaded: {self.current_model.cfg.model['name']}")
+    def reload(self, pipeline_config_path: str):
+        print(f"Loading model from {pipeline_config_path} ...")
+        self.current_model = UnifiedInference(pipeline_config_path)
+        self.pipeline_config_path = pipeline_config_path
+        print(f"  Model loaded: {self.current_model.cfg.model.get('name', self.current_model.cfg.model_dir.name)}")
 
 
 # ---------------------------------------------------------------------------
@@ -422,7 +422,7 @@ class LMRequestHandler(BaseHTTPRequestHandler):
                 "status": "healthy",
                 "lm_type": mm.lm_type,
                 "model_loaded": mm.current_model is not None,
-                "current_model": mm.infer_config_path,
+                "current_model": mm.pipeline_config_path,
                 "is_busy": mm.is_busy,
                 "last_tokens_per_sec": mm.last_tokens_per_sec,
                 "last_token_count": mm.last_token_count,
@@ -431,10 +431,10 @@ class LMRequestHandler(BaseHTTPRequestHandler):
             })
         elif path == "/api/models":
             model_name = (
-                mm.current_model.cfg.model.get("name", "Loaded model")
+                mm.current_model.cfg.model.get("name", mm.current_model.cfg.model_dir.name)
                 if mm.current_model is not None else "Model"
             )
-            self.send_json({"models": [{"name": model_name, "path": mm.infer_config_path}]})
+            self.send_json({"models": [{"name": model_name, "path": mm.pipeline_config_path}]})
         elif path == "/api/presets":
             presets = [
                 {
@@ -757,13 +757,13 @@ class DemoServer:
     LLM usage::
 
         DemoServer(host='0.0.0.0', port=8080,
-                   infer_config_path='/path/to/model/infer_config.json',
+                   pipeline_config_path='/path/to/model/pipeline_config.json',
                    lm_type='llm').run()
 
     VLM usage::
 
         DemoServer(host='0.0.0.0', port=8001,
-                   infer_config_path='/path/to/vlm/infer_config.json',
+                   pipeline_config_path='/path/to/vlm/pipeline_config.json',
                    lm_type='vlm').run()
     """
 
@@ -771,23 +771,23 @@ class DemoServer:
         self,
         host: str,
         port: int,
-        infer_config_path: str,
+        pipeline_config_path: str,
         lm_type: str = "llm",
     ):
         self.host = host
         self.port = port
-        self.infer_config_path = infer_config_path
+        self.pipeline_config_path = pipeline_config_path
         self.lm_type = lm_type
 
     def run(self):
-        model_manager = ModelManager(self.infer_config_path, lm_type=self.lm_type)
+        model_manager = ModelManager(self.pipeline_config_path, lm_type=self.lm_type)
         model_manager.ensure_loaded()
 
         LMRequestHandler.model_manager = model_manager
 
         # Initialise gallery for VLM mode (stored alongside the model config)
         if self.lm_type == "vlm":
-            gallery_dir = Path(self.infer_config_path).parent / "gallery"
+            gallery_dir = Path(self.pipeline_config_path).parent / "gallery"
             LMRequestHandler.gallery_manager = ImageGalleryManager(gallery_dir)
             print(f"  Gallery directory: {gallery_dir}")
         else:

@@ -54,10 +54,10 @@ _LM_DEMO_ARGS_EXTRA = {
         'dest': 'session.lm_port', 'default': 8080, 'type': int, 'metavar': 'value',
         'help': 'HTTP server port (default: 8080)',
     },
-    'lm_infer_config': {
-        'dest': 'session.lm_infer_config', 'default': None, 'type': str, 'metavar': 'value',
+    'lm_pipeline_config': {
+        'dest': 'session.lm_pipeline_config', 'default': None, 'type': str, 'metavar': 'value',
         'help': (
-            'explicit path to infer_config.json for UnifiedInference. '
+            'explicit path to pipeline_config.json for UnifiedInference. '
             'If not set, auto-detected from the session.model_path directory.'
         ),
     },
@@ -103,7 +103,7 @@ class LMDemo(CommonPipelineBase):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._demo_skip = False
-        self._infer_config_path = None
+        self._pipeline_config_path = None
 
     def _prepare(self):
         task_type = self.kwargs.get('common.task_type', None)
@@ -113,34 +113,34 @@ class LMDemo(CommonPipelineBase):
 
         session_kwargs = self.settings[self.session_prefix]
 
-        # 1. Explicit lm_infer_config takes priority.
-        infer_config = session_kwargs.get('lm_infer_config', None)
+        # 1. Explicit lm_pipeline_config takes priority.
+        pipeline_config = session_kwargs.get('lm_pipeline_config', None)
 
         # 2. Auto-detect from model_path directory.
-        if not infer_config:
+        if not pipeline_config:
             model_path = str(self.model_source)
             model_dir = Path(model_path)
             if model_dir.is_file():
                 model_dir = model_dir.parent
 
-            # Support both flat layout (infer_config.json at root) and
-            # split layout used by EdgeLLM (llm/infer_config.json).
+            # Support both flat layout and EdgeLLM split layout (llm/pipeline_config.json)
             for candidate in (
-                model_dir / 'infer_config.json',
-                model_dir / 'llm' / 'infer_config.json',
+                model_dir / 'pipeline_config.json',
+                model_dir / 'llm' / 'pipeline_config.json',
             ):
                 if candidate.exists():
-                    infer_config = str(candidate)
+                    pipeline_config = str(candidate)
                     break
 
-        if not infer_config:
+        if not pipeline_config:
             raise FileNotFoundError(
-                f"Could not find infer_config.json in {self.model_source}. "
-                "Set session.lm_infer_config explicitly, or generate the file with: "
-                "python .refer_demo/generate_infer_config.py --model_dir <dir>"
+                f"Could not find pipeline_config.json in {self.model_source}. "
+                "Set session.lm_pipeline_config explicitly, or generate the file with: "
+                "python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/"
+                "generate_pipeline_config.py -m <model_dir>"
             )
 
-        self._infer_config_path = infer_config
+        self._pipeline_config_path = pipeline_config
 
     def _run(self):
         if self._demo_skip:
@@ -156,19 +156,18 @@ class LMDemo(CommonPipelineBase):
         port    = int(session_kwargs.get('lm_port', 8080))
 
         print(f'INFO: starting LM demo server  lm_type={lm_type}  '
-              f'config={self._infer_config_path}')
+              f'config={self._pipeline_config_path}')
 
         try:
             from edgeai_tidlrunner.runner.lm.pipelines.lmdemo_.demo_server import DemoServer
         except ImportError:
-            # Fallback: import directly from the backends dir on sys.path
             from demo_server import DemoServer  # noqa: PLC0415
 
         try:
             server = DemoServer(
                 host=host,
                 port=port,
-                infer_config_path=self._infer_config_path,
+                pipeline_config_path=self._pipeline_config_path,
                 lm_type=lm_type,
             )
             server.run()

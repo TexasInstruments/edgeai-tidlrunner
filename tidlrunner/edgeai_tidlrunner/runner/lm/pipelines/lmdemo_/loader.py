@@ -29,7 +29,7 @@ class OnnxComponentLoader:
         available = set(ort.get_available_providers())
 
         print(f"\n{'='*60}")
-        print(f"Loading model: {self.cfg.model['name']}")
+        print(f"Loading model: {self.cfg.model.get('name', self.cfg.model_dir.name)}")
         print(f"Model dir:     {self.cfg.model_dir}")
         print(f"Available ORT providers: {', '.join(available)}")
         print(f"{'='*60}")

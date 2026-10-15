@@ -6,7 +6,7 @@
 task_type: vlm
 
 session:
-  model_path: /path/to/model_dir    # path to ONNX VLM directory
+  model_path: /path/to/model_dir     # path to ONNX VLM directory
   lm_type: vlm
 
   # ORT execution settings

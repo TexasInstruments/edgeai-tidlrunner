@@ -3,25 +3,21 @@
 # Usage:
 #   tidlrunner-cli demo --config data/configs/samples/vlm_demo.yaml
 #
-# The server starts on the configured port and stays running until Ctrl+C.
-# Open http://localhost:8001 (or the displayed network URL) in a browser.
-# Pass an image_path in the /api/chat request body to enable vision mode.
-#
 # Prerequisites:
-#   - An infer_config.json must exist in the model directory.
-#     Generate one with: python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/generate_infer_config.py -m <dir>
+#   - A pipeline_config.json must exist in the model directory.
+#     Generate one with: python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/generate_pipeline_config.py -m <dir>
 #   - pip install onnxruntime-gpu transformers pillow
 
 task_type: vlm
 
 session:
-  # Path to the model directory that contains infer_config.json.
-  # Or set lm_infer_config to the explicit path if the file is elsewhere.
+  # Path to the model directory that contains pipeline_config.json.
+  # Or set lm_pipeline_config to the explicit path if the file is elsewhere.
   model_path: /path/to/model_dir
   lm_type: vlm
 
-  # Explicit path to infer_config.json — auto-detected from model_path if null.
-  lm_infer_config: null
+  # Explicit path to pipeline_config.json — auto-detected from model_path if null.
+  lm_pipeline_config: null
 
   # Server bind address and port
   lm_host: '0.0.0.0'
