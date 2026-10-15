@@ -1,0 +1,34 @@
+{
+  "pipeline_version": "1.0",
+  "model": {
+    "task": "vlm"
+  },
+  "components": {
+    "vision_encoder": {
+      "file": "vision.onnx",
+      "preprocessor": "qwen_vl",
+      "run_when": "has_image"
+    },
+    "embed_tokens": {
+      "file": "embedding.onnx"
+    },
+    "decoder": {
+      "file": "model.onnx",
+      "position_ids": {
+        "mode": "mrope_sections_first"
+      }
+    }
+  },
+  "pipeline": {
+    "execution_order": ["vision_encoder", "embed_tokens", "decoder"],
+    "stages": [
+      {"name": "tokenize",     "type": "tokenize",        "run_phase": "prefill"},
+      {"name": "vision_encode","type": "component",        "component": "vision_encoder", "run_when": "has_image", "run_phase": "prefill"},
+      {"name": "embed",        "type": "component",        "component": "embed_tokens",   "run_phase": "both"},
+      {"name": "merge",        "type": "merge_multimodal", "run_when": "has_image",       "run_phase": "prefill"},
+      {"name": "decode",       "type": "component",        "component": "decoder",        "run_phase": "both"},
+      {"name": "sample",       "type": "sample",           "run_phase": "both"},
+      {"name": "detokenize",   "type": "detokenize",       "run_phase": "both"}
+    ]
+  }
+}

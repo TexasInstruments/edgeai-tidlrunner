@@ -34,6 +34,7 @@ from pathlib import Path
 from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
 from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 from edgeai_tidlrunner.runner.common.settings.constants import TaskType
+from edgeai_tidlrunner.runner.lm.blocks.pipeline_configs import PipelineConfigResolver
 
 # Directory that contains unified_inference.py and demo_server.py
 _LM_BACKENDS_DIR = str(Path(__file__).parent / 'lmdemo_')
@@ -113,34 +114,15 @@ class LMDemo(CommonPipelineBase):
 
         session_kwargs = self.settings[self.session_prefix]
 
-        # 1. Explicit lm_pipeline_config takes priority.
-        pipeline_config = session_kwargs.get('lm_pipeline_config', None)
+        model_dir = Path(self.model_source)
+        if model_dir.is_file():
+            model_dir = model_dir.parent
 
-        # 2. Auto-detect from model_path directory.
-        if not pipeline_config:
-            model_path = str(self.model_source)
-            model_dir = Path(model_path)
-            if model_dir.is_file():
-                model_dir = model_dir.parent
-
-            # Support both flat layout and EdgeLLM split layout (llm/pipeline_config.json)
-            for candidate in (
-                model_dir / 'pipeline_config.json',
-                model_dir / 'llm' / 'pipeline_config.json',
-            ):
-                if candidate.exists():
-                    pipeline_config = str(candidate)
-                    break
-
-        if not pipeline_config:
-            raise FileNotFoundError(
-                f"Could not find pipeline_config.json in {self.model_source}. "
-                "Set session.lm_pipeline_config explicitly, or generate the file with: "
-                "python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/"
-                "generate_pipeline_config.py -m <model_dir>"
-            )
-
-        self._pipeline_config_path = pipeline_config
+        # PipelineConfigResolver checks: explicit path → central store → model dir → auto-generate
+        self._pipeline_config_path = PipelineConfigResolver.resolve(
+            model_dir,
+            explicit_path=session_kwargs.get('lm_pipeline_config'),
+        )
 
     def _run(self):
         if self._demo_skip:

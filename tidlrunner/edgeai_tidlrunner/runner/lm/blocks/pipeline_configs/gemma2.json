@@ -1,0 +1,51 @@
+{
+  "pipeline_version": "1.0",
+  "model": {
+    "task": "llm"
+  },
+  "components": {
+    "embed_tokens": {
+      "file": "embedding.safetensors",
+      "format": "safetensors"
+    },
+    "decoder": {
+      "file": "model.onnx",
+      "external_data": true
+    }
+  },
+  "pipeline": {
+    "execution_order": [
+      "embed_tokens",
+      "decoder"
+    ],
+    "stages": [
+      {
+        "name": "tokenize",
+        "type": "tokenize",
+        "run_phase": "prefill"
+      },
+      {
+        "name": "embed",
+        "type": "component",
+        "component": "embed_tokens",
+        "run_phase": "both"
+      },
+      {
+        "name": "decode",
+        "type": "component",
+        "component": "decoder",
+        "run_phase": "both"
+      },
+      {
+        "name": "sample",
+        "type": "sample",
+        "run_phase": "both"
+      },
+      {
+        "name": "detokenize",
+        "type": "detokenize",
+        "run_phase": "both"
+      }
+    ]
+  }
+}
