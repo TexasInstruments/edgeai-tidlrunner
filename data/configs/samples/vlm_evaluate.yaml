@@ -6,7 +6,7 @@
 task_type: vlm
 
 session:
-  model_path: /home/tidl_algo/work/local_llm_server/benchmark_llm_vlm/edgeai_lm_benchmark/models/vlm/onnx/Qwen3_VL     # path to ONNX VLM directory
+  model_path: /path/to/model_dir    # path to ONNX VLM directory
   lm_type: vlm
 
   # ORT execution settings

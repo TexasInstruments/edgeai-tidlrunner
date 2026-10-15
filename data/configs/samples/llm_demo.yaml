@@ -8,7 +8,7 @@
 #
 # Prerequisites:
 #   - An infer_config.json must exist in the model directory.
-#     Generate one with: python .refer_demo/generate_infer_config.py --model_dir <dir>
+#     Generate one with: python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/generate_infer_config.py -m <dir>
 #   - pip install onnxruntime-gpu transformers pillow
 
 task_type: llm
@@ -16,7 +16,7 @@ task_type: llm
 session:
   # Path to the model directory that contains infer_config.json.
   # Or set lm_infer_config to the explicit path if the file is elsewhere.
-  model_path: /home/tidl_algo/work/other/tools/unified_infer/test_model/onnx
+  model_path: /path/to/model_dir
   lm_type: llm
 
   # Explicit path to infer_config.json — auto-detected from model_path if null.

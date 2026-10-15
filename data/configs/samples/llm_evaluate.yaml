@@ -6,7 +6,7 @@
 task_type: llm
 
 session:
-  model_path: /home/tidl_algo/work/local_llm_server/benchmark_llm_vlm/edgeai_lm_benchmark/models/llm/onnx/qwen3-1.7B-nvfp4/llm/model_converted.onnx # path to ONNX LLM file
+  model_path: /path/to/onnx_model # path to ONNX LLM file
   lm_type: llm
 
   # Tokenizer: auto-detected from the same directory as model_path when null

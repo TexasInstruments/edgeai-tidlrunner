@@ -1,0 +1,22 @@
+# ── Core ONNX inference ───────────────────────────────────────────────────────
+# GPU build required for nvfp4 / fp16 models; CPU build works for fp32 only.
+# Only ONE of these should be installed at a time — the CPU 'onnxruntime'
+# package shadows 'onnxruntime-gpu' if both are present.
+onnxruntime-gpu          # GPU (CUDA) — recommended
+# onnxruntime            # CPU-only fallback
+
+# ── Tokenizers / processors ───────────────────────────────────────────────────
+transformers>=4.40.0     # AutoTokenizer, AutoProcessor, apply_chat_template
+sentencepiece            # required by many LLM tokenizers (LLaMA, Mistral, etc.)
+pillow                   # PIL image loading (VLM only)
+
+# ── LLM evaluation harness ───────────────────────────────────────────────────
+lm_eval>=0.4.3           # lm-evaluation-harness (ARC, MMLU, Hellaswag, GSM8K …)
+
+# ── VLM evaluation harness ───────────────────────────────────────────────────
+lmms-eval                # lmms-eval (MME, MMBench, POPE, ScienceQA …)
+loguru                   # logging used by lmms-eval
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+numpy
+tqdm
