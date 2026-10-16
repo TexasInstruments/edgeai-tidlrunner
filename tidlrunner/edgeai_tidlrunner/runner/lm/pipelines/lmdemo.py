@@ -31,10 +31,10 @@ import sys
 import traceback
 from pathlib import Path
 
+from ..settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
-from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 from edgeai_tidlrunner.runner.common.settings.constants import TaskType
-from edgeai_tidlrunner.runner.lm.blocks.utils.pipeline_configs import PipelineConfigResolver
+from edgeai_tidlrunner.runner.lm.utils.pipeline_configs import PipelineConfigResolver
 
 # Directory that contains unified_inference.py and demo_server.py
 _LM_BACKENDS_DIR = str(Path(__file__).parent / 'lmdemo_')
@@ -64,8 +64,8 @@ _LM_DEMO_ARGS_EXTRA = {
     },
 }
 
-SETTINGS_DEFAULT['commands.lmdemo'] = SETTINGS_DEFAULT['commands.evaluate'] | _LM_DEMO_ARGS_EXTRA
-COPY_SETTINGS_DEFAULT['commands.lmdemo'] = COPY_SETTINGS_DEFAULT['commands.evaluate']
+SETTINGS_DEFAULT['commands.lmdemo'] = SETTINGS_DEFAULT['commands.lmdemo'] | _LM_DEMO_ARGS_EXTRA
+COPY_SETTINGS_DEFAULT['commands.lmdemo'] = COPY_SETTINGS_DEFAULT['commands.lmdemo']
 
 
 class LMDemo(CommonPipelineBase):

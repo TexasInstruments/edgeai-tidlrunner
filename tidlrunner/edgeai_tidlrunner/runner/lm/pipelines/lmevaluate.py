@@ -34,10 +34,10 @@ import datetime
 import traceback
 from pathlib import Path
 
-from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
-from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
+from ..settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
+from edgeai_tidlrunner.runner.common.pipelines.common_.compile_base import CompileModelBase
 from edgeai_tidlrunner.runner.common.settings.constants import TaskType
-from edgeai_tidlrunner.runner.lm.blocks.utils.pipeline_configs import PipelineConfigResolver
+from edgeai_tidlrunner.runner.lm.utils.pipeline_configs import PipelineConfigResolver
 
 # Parent of lmevaluate_/ and lmdemo_/ — add to sys.path so both are importable as packages
 _LM_BACKENDS_DIR = str(Path(__file__).parent)
@@ -77,11 +77,11 @@ _LM_ARGS_EXTRA = {
                              'help': 'logging verbosity: DEBUG | INFO | WARNING | ERROR'},
 }
 
-SETTINGS_DEFAULT['commands.lmevaluate'] = SETTINGS_DEFAULT['commands.evaluate'] | _LM_ARGS_EXTRA
-COPY_SETTINGS_DEFAULT['commands.lmevaluate'] = COPY_SETTINGS_DEFAULT['commands.evaluate']
+SETTINGS_DEFAULT['commands.lmevaluate'] = SETTINGS_DEFAULT['commands.lmevaluate'] | _LM_ARGS_EXTRA
+COPY_SETTINGS_DEFAULT['commands.lmevaluate'] = COPY_SETTINGS_DEFAULT['commands.lmevaluate']
 
 
-class LMEvaluate(CommonPipelineBase):
+class LMEvaluate(CompileModelBase):
     """Pipeline for LLM and VLM accuracy evaluation.
 
     Activated when ``task_type`` is ``'llm'`` or ``'vlm'``.  Uses
