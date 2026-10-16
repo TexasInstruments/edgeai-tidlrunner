@@ -210,6 +210,14 @@ class LMEvaluate(CompileModelBase):
             print(f'INFO: results written to {self.result_yaml}')
         return result
 
+    # Override _write_params from CompileModelBase since LMEvaluate doesn't use
+    # a traditional session (it uses UnifiedInference/OnnxLMEval instead)
+    def _write_params(self, settings, filename, param_template=None, cleanup_paths=False):
+        # LMEvaluate doesn't create a session, so skip the session input/output details
+        # Just call the grandparent's (CommonPipelineBase) version
+        from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
+        CommonPipelineBase._write_params(self, settings, filename, param_template=param_template)
+
     # ── LLM evaluation via lm-evaluation-harness ─────────────────────────────
 
     def _run_llm(

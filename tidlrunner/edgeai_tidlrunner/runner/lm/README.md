@@ -173,7 +173,7 @@ pip install onnxruntime-gpu transformers pillow
 
 ```bash
 # Run with sample config (edit model_path first)
-tidlrunner-cli demo --config data/configs/samples/llm_demo.yaml
+tidlrunner-cli lmdemo --config_path data/configs/samples/llm_demo.yaml
 # Open http://localhost:8003 in a browser
 ```
 
@@ -194,7 +194,7 @@ common:
 
 ```bash
 # Run with sample config (edit model_path first)
-tidlrunner-cli demo --config data/configs/samples/vlm_demo.yaml
+tidlrunner-cli lmdemo --config data/configs/samples/vlm_demo.yaml
 # Open http://localhost:8002 in a browser — supports image uploads
 ```
 

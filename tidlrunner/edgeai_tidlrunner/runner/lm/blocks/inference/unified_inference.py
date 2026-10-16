@@ -95,7 +95,7 @@ class UnifiedInference:
     @staticmethod
     def _load_preprocess_plugin(cfg: ModelZooConfig):
         """
-        Load the named preprocessor from the shared blocks/preprocess/ directory.
+        Load the named preprocessor from the shared models/ directory.
 
         The name is read from infer_config.json: vision_encoder.preprocessor.
         The module must expose:
@@ -106,20 +106,20 @@ class UnifiedInference:
         name = cfg.components.get("vision_encoder", {}).get("preprocessor")
         if not name:
             return None
-        # unified_inference.py lives in lmdemo_/; blocks/preprocess/ is three levels up:
-        # lmdemo_/ → pipelines/ → lm/ → blocks/preprocess/
-        preprocess_dir = Path(__file__).parent.parent.parent / "blocks" / "preprocess"
-        plugin_path = preprocess_dir / f"{name}.py"
+        # unified_inference.py lives in lmdemo_/; models/ is three levels up:
+        # lmdemo_/ → pipelines/ → lm/ → models/
+        models_dir = Path(__file__).parent.parent.parent / "models"
+        plugin_path = models_dir / f"{name}.py"
         if not plugin_path.exists():
-            print(f"[Preprocess] WARNING: blocks/preprocess/{name}.py not found — "
+            print(f"[Preprocess] WARNING: models/{name}.py not found — "
                   f"image preprocessing will fall back to AutoProcessor only")
             return None
         import importlib.util
-        spec = importlib.util.spec_from_file_location(f"blocks.preprocess.{name}", plugin_path)
+        spec = importlib.util.spec_from_file_location(f"models.{name}", plugin_path)
         mod  = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if not hasattr(mod, "preprocess_image"):
-            print(f"[Preprocess] WARNING: blocks/preprocess/{name}.py has no preprocess_image() — ignoring")
+            print(f"[Preprocess] WARNING: models/{name}.py has no preprocess_image() — ignoring")
             return None
         return mod
 

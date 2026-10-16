@@ -69,9 +69,9 @@ MODEL_TYPE_TO_FILENAME: Dict[str, str] = {
 # model_type → preprocessors/<name>.py
 PREPROCESSOR_MAP: Dict[str, str] = {
     "smolvlm":        "smolvlm",
-    "qwen2_vl":       "qwen_vl",
-    "qwen3_vl":       "qwen_vl",
-    "qwen3_vl_text":  "qwen_vl",   # EdgeLLM model name
+    "qwen2_vl":       "qwen2_vl",
+    "qwen3_vl":       "qwen2_vl",
+    "qwen3_vl_text":  "qwen2_vl",   # EdgeLLM model name
 }
 
 # model_types that use mrope_sections_first position IDs

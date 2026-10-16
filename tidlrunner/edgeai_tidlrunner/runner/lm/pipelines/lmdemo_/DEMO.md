@@ -24,12 +24,12 @@ python tidlrunner/edgeai_tidlrunner/runner/lm/pipelines/lmdemo_/generate_pipelin
 
 **LLM:**
 ```bash
-tidlrunner-cli demo --config data/configs/samples/llm_demo.yaml
+tidlrunner-cli lmdemo --config_path data/configs/samples/llm_demo.yaml
 ```
 
 **VLM:**
 ```bash
-tidlrunner-cli demo --config data/configs/samples/vlm_demo.yaml
+tidlrunner-cli lmdemo --config_path data/configs/samples/vlm_demo.yaml
 ```
 
 Open `http://localhost:<lm_port>` in a browser. The model loads at startup — chat is available immediately.
