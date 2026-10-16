@@ -29,7 +29,7 @@
 
 import argparse
 
-from ....rtwrapper.options import enumerations
+from ....rtwrapper.options import enumerations, options_default
 from ....rtwrapper.core import presets
 from .. import utils
 
@@ -66,3 +66,30 @@ SETTING_PIPELINE_RUNNER_ARGS_DICT = SETTING_PIPELINE_RUNNER_ARGS_BASE | {
     'log_file':                 {'dest': 'common.log_file', 'default': SettingsBaseDefaults.CAPTURE_LOG_FILE, 'type': str, 'metavar': 'value'},
 }
 
+
+RUNTIME_SETTINGS_DEFAULT = {
+    # whether to run the inference on TIDL or on ARM without TIDL
+    # True: with TIDL
+    # False: No TIDL
+    'tidl_offload': True,
+
+    'target_device': presets.TargetDeviceType.TARGET_DEVICE_DEFAULT_,
+    'target_machine': presets.TargetMachineType.TARGET_MACHINE_PC_EMULATION,
+    'target_device_preset': True,
+
+    'runtime_options': options_default.RUNTIME_OPTIONS_DEFAULT
+}
+
+
+##########################################################################
+# this is where the command args are kept in a way argparse understands it
+# for more information, see settings_default.py
+SETTINGS_DEFAULT = {}
+COPY_SETTINGS_DEFAULT = {}
+
+SETTINGS_DEFAULT['common.basic'] = SETTING_PIPELINE_RUNNER_ARGS_DICT | {
+    'pipeline_type': {'dest': 'common.pipeline_type', 'default': None, 'type': str, 'metavar': 'value', 'help': 'type of pipeline to run'},
+    'verbose':       {'dest': 'common.verbose', 'default': 0, 'type': int, 'metavar': 'value', 'help': 'verbosity level'},
+}
+
+COPY_SETTINGS_DEFAULT['common.basic'] = {}

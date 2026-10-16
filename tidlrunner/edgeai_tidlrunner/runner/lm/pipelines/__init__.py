@@ -28,3 +28,14 @@
 
 from .lmevaluate import LMEvaluate
 from .lmdemo import LMDemo
+
+
+def get_command_pipelines(**kwargs):
+    command_module_name_dict = {
+        # LM evaluate
+        'lmevaluate': ['LMEvaluate'],
+        # LM demo: launches interactive web server;
+        'lmdemo': ['LMDemo'],
+    }
+    return command_module_name_dict
+

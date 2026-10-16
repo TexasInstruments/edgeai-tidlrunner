@@ -37,8 +37,6 @@ from .extract import ExtractNodes
 from .package import PackageArtifacts
 from .inspect import GenerateModelInspectorJSON, GenerateModelInspectorHTML, UpdateModelInspectorEVMPerfJSON, UpdateModelInspectorEVMAccuracyJSON
 from .help import HelpRunner
-from edgeai_tidlrunner.runner.lm.pipelines.lmevaluate import LMEvaluate
-from edgeai_tidlrunner.runner.lm.pipelines.lmdemo import LMDemo
 
 
 def get_command_pipelines(**kwargs):
@@ -46,14 +44,12 @@ def get_command_pipelines(**kwargs):
         # compile related
         'compile': ['CompileModel', 'GenerateModelInspectorJSON', 'GenerateModelInspectorHTML'],
         'infer': ['InferModel', 'UpdateModelInspectorEVMPerfJSON', 'GenerateModelInspectorHTML'],
-        'evaluate': ['LMEvaluate', 'InferEvaluate', 'UpdateModelInspectorEVMPerfJSON', 'UpdateModelInspectorEVMAccuracyJSON', 'GenerateModelInspectorHTML'],
+        'evaluate': ['InferEvaluate', 'UpdateModelInspectorEVMPerfJSON', 'UpdateModelInspectorEVMAccuracyJSON', 'GenerateModelInspectorHTML'],
         'compile+infer': ['CompileModel', 'GenerateModelInspectorJSON', 'GenerateModelInspectorHTML', 'InferModel'],
         'compile+evaluate': ['CompileModel', 'InferEvaluate', 'GenerateModelInspectorJSON', 'GenerateModelInspectorHTML'],
         'inspect': ['CompileAnalyzeTIDL', 'InferAnalyzeTIDL', 'CompileAnalyzeNoTIDL', 'InferAnalyzeNoTIDL', 'CompileAnalyzeTIDL32', 'InferAnalyzeTIDL32', 'InferAnalyzeFinal','GenerateModelInspectorJSON', 'GenerateModelInspectorHTML'],
         'report': ['GenReport'],   
-        'package': ['PackageArtifacts'], 
-        # LM demo: launches interactive web server;
-        'demo': ['LMDemo'],
+        'package': ['PackageArtifacts'],
         # other
         'surgery':'ModelSurgery',
         'extract':'ExtractNodes',

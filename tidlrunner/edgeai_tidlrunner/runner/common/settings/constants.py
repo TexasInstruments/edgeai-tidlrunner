@@ -94,11 +94,6 @@ ONNX_OPSET_VERSION_DEFAULT = 18 #17
 MODEL_SHORTLIST_DEFAULT = None
 
 
-# this is where the command args are kept in a way argparse understands it
-# for more information, see settings_default.py
-SETTINGS_DEFAULT = {}
-COPY_SETTINGS_DEFAULT = {}
-
 # this is where the help information for several options are kept
 SETTINGS_HELP: Dict[str, Dict[str, Dict[str, Any]]] = {}
 SETTINGS_HELP['dataloaders'] : Dict[str, Dict[str, Any]] = {}

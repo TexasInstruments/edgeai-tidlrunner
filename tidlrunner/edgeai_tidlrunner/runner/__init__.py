@@ -27,12 +27,13 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-from . import common
+from . import common, lm
 from .interfaces import *
 
 
 target_modules = [
-    common
+    common,
+    lm
 ]
 
 

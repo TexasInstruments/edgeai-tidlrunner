@@ -33,35 +33,14 @@ import sys
 import warnings
 import argparse
 
-from edgeai_tidlrunner.rtwrapper.options import options_default, enumerations
+from edgeai_tidlrunner.rtwrapper.options import enumerations
 from . import constants
-from .constants import presets, SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
+from .constants import presets
 from ...common import utils
 from ...common.bases import settings_base
 from .settings_help import register_help
+from ...common.bases.settings_base import RUNTIME_SETTINGS_DEFAULT, SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 
-
-RUNTIME_SETTINGS_DEFAULT = {
-    # whether to run the inference on TIDL or on ARM without TIDL
-    # True: with TIDL
-    # False: No TIDL
-    'tidl_offload': True,
-
-    'target_device': presets.TargetDeviceType.TARGET_DEVICE_DEFAULT_,
-    'target_machine': presets.TargetMachineType.TARGET_MACHINE_PC_EMULATION,
-    'target_device_preset': True,
-
-    'runtime_options': options_default.RUNTIME_OPTIONS_DEFAULT
-}
-
-
-##########################################################################
-SETTINGS_DEFAULT['common.basic'] = settings_base.SETTING_PIPELINE_RUNNER_ARGS_DICT | {
-    'pipeline_type': {'dest': 'common.pipeline_type', 'default': None, 'type': str, 'metavar': 'value', 'help': 'type of pipeline to run'},
-    'verbose':       {'dest': 'common.verbose', 'default': 0, 'type': int, 'metavar': 'value', 'help': 'verbosity level'},
-}
-
-COPY_SETTINGS_DEFAULT['common.basic'] = {}
 
 ##########################################################################
 SETTINGS_DEFAULT['commands.surgery'] = SETTINGS_DEFAULT['common.basic'] | {
