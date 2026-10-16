@@ -7,11 +7,28 @@ dataloader:
   path: ./data/datasets/UrbanSound8K
   fold: 10  # standard test fold (837 samples)
 preprocess:
-  audio_model_type: yamnet  # dispatches YAMNetMelSpectrogram in from_kwargs()
   sample_rate: 16000
   # audio_duration intentionally omitted — YAMNet always uses the first 96-frame patch
-  # regardless of audio length; pad/crop logic is inside YAMNetMelSpectrogram
-postprocess: {}  # dispatched via PostProcessTransforms.from_kwargs() using task_type
+  # regardless of audio length; pad/crop logic is inside GenericMelSpectrogramTransform
+  stft:
+    n_fft: 512
+    hop_length: 160
+    win_length: 400
+    window: "hann"
+    center: true
+    onesided: true
+  mel:
+    n_mels: 64
+    fmin: 125.0
+    fmax: 7500.0
+    htk: true
+    power: 1.0
+    log_offset: 0.001
+    normalize: null
+  output:
+    format: "ch_time_freq"  # (B, 1, time, freq)
+    patch_frames: 96
+postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 session:
   session_name: onnxrt
   target_device: AM62A

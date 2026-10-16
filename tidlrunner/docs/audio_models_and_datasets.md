@@ -155,22 +155,66 @@ tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/speech_e
 
 ## Audio-Specific Settings
 
-The following CLI arguments (and YAML config fields) control audio preprocessing:
+The following CLI arguments (and YAML config fields) control audio preprocessing. **All audio models now use explicit config** — the legacy `audio_model_type` dispatch has been removed.
 
 | Argument | YAML field | Default | Description |
 | --- | --- | --- | --- |
-| `--audio_model_type` | `preprocess.audio_model_type` | `null` | Model architecture: `vggish11`, `yamnet`, `gtcrn`, `gcrn` |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | Audio sample rate in Hz |
 | `--audio_duration` | `preprocess.audio_duration` | `4.0` | Clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
 
-The `audio_model_type` controls which preprocessing transform is used:
+**Explicit config required in YAML**:
 
-| `audio_model_type` | Transform | Output shape |
-| --- | --- | --- |
-| `vggish11` | `VGGishMelSpectrogram` — HTK mel, n_fft=1024, hop=512 | `(1, 1, 64, 126)` |
-| `yamnet` | `YAMNetMelSpectrogram` — HTK mel, n_fft=512, hop=160 | `(1, 1, 96, 64)` |
-| `gtcrn` | `STFTTransform` — sqrt-Hann, n_fft=512, hop=256, center=False | `(1, 257, T, 2)` |
-| `gcrn` | `GCRNSTFTTransform` — Hamming, n_fft=320, hop=160, center=True | `(1, 2, 401, 161)` |
+### Sound Classification (VGGish11, YAMNet)
+
+```yaml
+preprocess:
+  sample_rate: 16000
+  audio_duration: 4.0          # optional; VGGish11 requires
+  stft:
+    n_fft: 1024                # or 512 for YAMNet
+    hop_length: 512            # or 160 for YAMNet
+    win_length: 1024           # or 400 for YAMNet
+    window: "hann"
+    center: true
+    onesided: true
+  mel:
+    n_mels: 64
+    fmin: 0.0                  # or 125.0 for YAMNet
+    fmax: 8000.0               # or 7500.0 for YAMNet
+    htk: true
+    power: 2.0                 # or 1.0 for YAMNet
+    log_offset: 1e-9           # or 0.001 for YAMNet
+    normalize: null
+  output:
+    format: "ch_freq_time"     # or "ch_time_freq" for YAMNet
+    target_frames: 126         # VGGish11 only
+    patch_frames: 96           # YAMNet only
+```
+
+### Speech Enhancement (GTCRN, GCRN)
+
+```yaml
+preprocess:
+  sample_rate: 16000
+  audio_duration: 4.0          # GCRN only
+  stft:
+    n_fft: 512                 # or 320 for GCRN
+    hop_length: 256            # or 160 for GCRN
+    win_length: 512            # or 320 for GCRN
+    window: "sqrt_hann"        # or "hamming" for GCRN
+    center: false              # or true for GCRN
+    onesided: true
+    input_format: "freq_time_ri"  # or "ri_time_freq" for GCRN
+  output:
+    format: "freq_time_ri"        # or "ri_time_freq" for GCRN
+```
+
+| Model | STFT window | Center | Output format | Input format (postprocess) |
+| --- | --- | --- | --- | --- |
+| VGGish11 | Hann | true | `ch_freq_time` | N/A |
+| YAMNet | Hann | true | `ch_time_freq` | N/A |
+| GTCRN | sqrt-Hann | false | `freq_time_ri` | `freq_time_ri` |
+| GCRN | Hamming | true | `ri_time_freq` | `ri_time_freq` |
 
 ## TIDL Support Notes
 

@@ -51,7 +51,7 @@ except ImportError as e:
     MultiClassScaleNMS = None
 
 from . import transforms as postprocess_transforms_types
-from .audio_transforms import SoundClassificationPostProcess, SpeechEnhancementPostProcess, GCRNSpeechEnhancementPostProcess
+from .audio_transforms import SoundClassificationPostProcess, SpeechEnhancementPostProcess, GCRNSpeechEnhancementPostProcess, GenericISTFTTransform
 from ....common.bases import transforms_base
 
 
@@ -87,11 +87,16 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
     ###############################################################
     @classmethod
     def create_transforms_audio_speechenhancement(cls, settings, **kwargs):
-        audio_model_type = getattr(getattr(settings, 'preprocess', None), 'audio_model_type', None)
-        if audio_model_type == 'gcrn':
-            transforms_list = [GCRNSpeechEnhancementPostProcess()]
-        else:
-            transforms_list = [SpeechEnhancementPostProcess()]
+        # Explicit config required (stft)
+        preprocess_cfg = getattr(settings, 'preprocess', None)
+        stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None
+        
+        if not stft_cfg:
+            raise ValueError(
+                "Explicit stft config required for audio speech enhancement postprocess"
+            )
+        
+        transforms_list = [GenericISTFTTransform(stft_config=stft_cfg)]
         return transforms_list, dict(**kwargs)
 
     ###############################################################

@@ -7,10 +7,27 @@ dataloader:
   path: ./data/datasets/UrbanSound8K
   fold: 10  # standard test fold (837 samples)
 preprocess:
-  audio_model_type: vggish11  # dispatches VGGishMelSpectrogram in from_kwargs()
   sample_rate: 16000
   audio_duration: 4.0  # pad/crop to 4s → 126 mel time frames
-postprocess: {}  # dispatched via PostProcessTransforms.from_kwargs() using task_type
+  stft:
+    n_fft: 1024
+    hop_length: 512
+    win_length: 1024
+    window: "hann"
+    center: true
+    onesided: true
+  mel:
+    n_mels: 64
+    fmin: 0.0
+    fmax: 8000.0
+    htk: true
+    power: 2.0
+    log_offset: 1e-9
+    normalize: null
+  output:
+    format: "ch_freq_time"  # (B, 1, freq, time)
+    target_frames: 126
+postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 session:
   session_name: tvmrt
   target_device: AM62D

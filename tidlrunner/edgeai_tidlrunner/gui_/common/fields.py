@@ -131,7 +131,6 @@ _EXPLICIT_CHOICES: Dict[str, List[str]] = {
     # 'simplify_mode': ['pre', 'post', 'all', 'None'],
     # 'shape_inference_mode': ['pre', 'post', 'all', 'None'],
     # 'preset_selection': ['None', 'SPEED', 'ACCURACY', 'BALANCED'],
-    # 'audio_model_type': ['vggish11', 'yamnet', 'gtcrn', 'gcrn'],
 }
 
 _BOOL_TYPE_NAMES = frozenset({'str_to_bool'})

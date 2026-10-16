@@ -44,6 +44,7 @@ Pitfall notes (validated in WI-006 / agent_ws/tests/validate_audio_preprocessing
 """
 
 import numpy as np
+import scipy.signal
 
 
 class AudioLoadAndResample:
@@ -358,3 +359,298 @@ class GCRNSTFTTransform:
         # Add batch dimension → (1, 2, T, 161)
         output = stft_ri[np.newaxis].astype(np.float32)      # (1, 2, T, 161)
         return output, info_dict
+
+
+class GenericSTFTTransform:
+    """Config-driven complex STFT for speech enhancement preprocessing.
+
+    Supports all window types (hann, hamming, sqrt_hann), center modes, and
+    output tensor layouts. Window `sym` is inferred from window type:
+      - sqrt_hann -> sym=False (periodic, matches torch.hann_window)
+      - hamming   -> sym=True  (matches GCRN training code)
+      - else      -> sym=False (default periodic)
+
+    Output formats (three-part naming: ch/freq/time, consistent with STFT):
+      - freq_time_ri       : (B, F, T, 2)  -- GTCRN default
+      - ri_time_freq       : (B, 2, T, F)  -- GCRN default
+      - ri_freq_time : (B, 2, F, T)  -- alternative
+
+    Optional fixed-length padding/crop via `audio_duration` (for GCRN-style models).
+    """
+
+    WINDOW_FUNCS = {
+        "hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym),
+        "hamming": lambda n, sym: scipy.signal.windows.hamming(n, sym=sym),
+        "sqrt_hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym) ** 0.5,
+        "none": lambda n, sym: None,
+    }
+
+    VALID_OUTPUT_FORMATS = (
+        "freq_time_ri",       # (B, F, T, 2)
+        "ri_time_freq",       # (B, 2, T, F)
+        "ri_freq_time", # (B, 2, F, T)
+    )
+
+    def __init__(
+        self,
+        sample_rate: int,
+        stft_config,
+        output_config,
+        audio_duration: float = None,
+    ):
+        # Support both dict and SimpleNamespace/AttrDict
+        def _get(cfg, key, default=None):
+            if hasattr(cfg, 'get'):
+                return cfg.get(key, default)
+            return getattr(cfg, key, default)
+        
+        self.sample_rate = sample_rate
+        self.n_fft = _get(stft_config, "n_fft")
+        self.hop_length = _get(stft_config, "hop_length")
+        self.win_length = _get(stft_config, "win_length", self.n_fft)
+        self.window_type = _get(stft_config, "window")
+        self.center = _get(stft_config, "center")
+        self.onesided = _get(stft_config, "onesided", True)
+        self.audio_duration = audio_duration
+        self.output_format = _get(output_config, "format")
+
+        if self.output_format not in self.VALID_OUTPUT_FORMATS:
+            raise ValueError(
+                f"Invalid output format '{self.output_format}'. "
+                f"Valid: {self.VALID_OUTPUT_FORMATS}"
+            )
+
+        # Infer window symmetry from window type (PITFALL #3)
+        if self.window_type == "sqrt_hann":
+            self.sym = False  # periodic, matches torch.hann_window
+        elif self.window_type == "hamming":
+            self.sym = True   # matches GCRN training code
+        else:
+            self.sym = False  # default periodic
+
+    def __call__(self, waveform, info_dict):
+        import librosa
+        import scipy.signal
+
+        waveform = np.asarray(waveform, dtype=np.float32).ravel()
+
+        # Pad/crop if audio_duration specified (for fixed-length models like GCRN)
+        if self.audio_duration is not None:
+            target_samples = int(self.sample_rate * self.audio_duration)
+            if len(waveform) < target_samples:
+                waveform = np.pad(waveform, (0, target_samples - len(waveform)))
+            else:
+                waveform = waveform[:target_samples]
+
+        # Get window
+        window = self.WINDOW_FUNCS[self.window_type](self.win_length, sym=self.sym)
+
+        # Compute STFT
+        stft = librosa.stft(
+            y=waveform,
+            n_fft=self.n_fft,
+            hop_length=self.hop_length,
+            win_length=self.win_length,
+            window=window,
+            center=self.center,
+        )  # (F, T) complex
+
+        # Format output based on config
+        return self._format_output(stft), info_dict
+
+    def _format_output(self, stft):
+        """Convert (F, T) complex to configured output format."""
+        F, T = stft.shape
+        ri = np.stack([stft.real, stft.imag], axis=-1)  # (F, T, 2)
+
+        if self.output_format == "freq_time_ri":         # GTCRN: (1, F, T, 2)
+            return ri[np.newaxis].astype(np.float32)
+        elif self.output_format == "ri_time_freq":       # GCRN: (1, 2, T, F)
+            ri_tf = ri.transpose(2, 1, 0)                # (2, T, F)
+            return ri_tf[np.newaxis].astype(np.float32)
+        elif self.output_format == "ri_freq_time":  # (1, 2, F, T)
+            ri_ft = ri.transpose(2, 0, 1)                # (2, F, T)
+            return ri_ft[np.newaxis].astype(np.float32)
+        else:
+            raise ValueError(f"Unknown output format: {self.output_format}")
+
+
+class GenericMelSpectrogramTransform:
+    """Config-driven log-mel spectrogram for audio classification preprocessing.
+
+    Computes STFT internally, applies mel filterbank, log scaling, and frame
+    selection. Supports all output tensor layouts used by existing models.
+
+    Frame selection modes:
+      - target_frames: pad/crop to exact frame count (VGGish11 style)
+      - patch_frames:  take first N frames, pad if shorter (YAMNet style)
+      - neither:       keep all frames (variable length)
+
+    Output formats (three-part naming: ch/freq/time, consistent with STFT):
+      - ch_freq_time  : (B, 1, freq, time)  
+      - freq_time_ch  : (B, freq, time, 1)
+      - ch_time_freq  : (B, 1, time, freq)
+
+    """
+
+    VALID_OUTPUT_FORMATS = (
+        "ch_freq_time",   # (B, 1, freq, time)
+        "freq_time_ch",   # (B, freq, time, 1)
+        "ch_time_freq",   # (B, 1, time, freq)
+    )
+
+    def __init__(
+        self,
+        sample_rate: int,
+        stft_config,
+        mel_config,
+        output_config,
+        audio_duration: float = None,
+    ):
+        # Support both dict and SimpleNamespace/AttrDict
+        def _get(cfg, key, default=None):
+            if hasattr(cfg, 'get'):
+                return cfg.get(key, default)
+            return getattr(cfg, key, default)
+        
+        self.sample_rate = sample_rate
+        
+        # STFT params (for internal computation)
+        self.n_fft = _get(stft_config, "n_fft")
+        self.hop_length = _get(stft_config, "hop_length")
+        self.win_length = _get(stft_config, "win_length", self.n_fft)
+        self.window_type = _get(stft_config, "window")
+        self.center = _get(stft_config, "center")
+        self.onesided = _get(stft_config, "onesided", True)
+        
+        # Mel params
+        self.n_mels = _get(mel_config, "n_mels")
+        self.fmin = _get(mel_config, "fmin")
+        self.fmax = _get(mel_config, "fmax")
+        self.htk = _get(mel_config, "htk")
+        self.power = _get(mel_config, "power")
+        # log_offset may come from YAML as string (e.g. '1e-9')
+        log_offset = _get(mel_config, "log_offset")
+        self.log_offset = float(log_offset) if isinstance(log_offset, str) else log_offset
+        self.normalize = _get(mel_config, "normalize", None)
+        
+        # Output config
+        self.output_format = _get(output_config, "format")
+        self.target_frames = _get(output_config, "target_frames", None)
+        self.patch_frames = _get(output_config, "patch_frames", None)
+        self.audio_duration = audio_duration
+
+        if self.output_format not in self.VALID_OUTPUT_FORMATS:
+            raise ValueError(
+                f"Invalid mel output format '{self.output_format}'. "
+                f"Valid: {self.VALID_OUTPUT_FORMATS}"
+            )
+
+        # Infer window symmetry from window type (PITFALL #3)
+        if self.window_type == "sqrt_hann":
+            self.sym = False  # periodic, matches torch.hann_window
+        elif self.window_type == "hamming":
+            self.sym = True   # matches GCRN training code
+        else:
+            self.sym = False  # default periodic
+
+    def __call__(self, waveform, info_dict):
+        import librosa
+        import scipy.signal
+
+        waveform = np.asarray(waveform, dtype=np.float32).ravel()
+
+        # Pad/crop if audio_duration specified (for fixed-length models like VGGish11)
+        if self.audio_duration is not None:
+            target_samples = int(self.sample_rate * self.audio_duration)
+            if len(waveform) < target_samples:
+                waveform = np.pad(waveform, (0, target_samples - len(waveform)))
+            else:
+                waveform = waveform[:target_samples]
+
+        # Get window
+        window = self._window_func(self.window_type)(self.win_length, sym=self.sym)
+
+        # Compute STFT
+        stft = librosa.stft(
+            y=waveform,
+            n_fft=self.n_fft,
+            hop_length=self.hop_length,
+            win_length=self.win_length,
+            window=window,
+            center=self.center,
+        )  # (F, T) complex
+
+        # Power or magnitude spectrogram
+        if self.power == 2.0:
+            spec = np.abs(stft) ** 2
+        elif self.power == 1.0:
+            spec = np.abs(stft)
+        else:
+            spec = np.abs(stft) ** self.power
+
+        # Mel filterbank
+        mel_basis = librosa.filters.mel(
+            sr=self.sample_rate,
+            n_fft=self.n_fft,
+            n_mels=self.n_mels,
+            fmin=self.fmin,
+            fmax=self.fmax,
+            htk=self.htk,
+            norm=self.normalize,
+        )  # (n_mels, F)
+
+        mel = mel_basis @ spec  # (n_mels, T)
+
+        # Log
+        log_mel = np.log(mel + self.log_offset)  # (n_mels, T)
+
+        # Frame selection
+        if self.patch_frames is not None:
+            # YAMNet: take first N frames, pad if needed
+            if log_mel.shape[1] < self.patch_frames:
+                log_mel = np.pad(log_mel, ((0, 0), (0, self.patch_frames - log_mel.shape[1])))
+            else:
+                log_mel = log_mel[:, :self.patch_frames]
+        elif self.target_frames is not None:
+            # VGGish: pad/crop to exact target
+            if log_mel.shape[1] < self.target_frames:
+                log_mel = np.pad(log_mel, ((0, 0), (0, self.target_frames - log_mel.shape[1])))
+            else:
+                log_mel = log_mel[:, :self.target_frames]
+        # else: keep all frames (variable length)
+
+        # Output format
+        return self._format_output(log_mel), info_dict
+
+    def _format_output(self, log_mel):
+        """log_mel: (n_mels, T) -> configured format.
+        
+        Non-batch dimensions: (ch=1, freq=n_mels, time=T)
+        Formats (three-part naming consistent with STFT):
+          - ch_freq_time  : (B, 1, freq, time)
+          - freq_time_ch  : (B, freq, time, 1)
+          - ch_time_freq  : (B, 1, time, freq)
+        """
+        n_mels, T = log_mel.shape
+
+        if self.output_format == "ch_freq_time":     # (B, 1, freq, time)
+            return log_mel[np.newaxis, np.newaxis].astype(np.float32)
+        elif self.output_format == "freq_time_ch":   # (B, freq, time, 1)
+            return log_mel[np.newaxis, :, :, np.newaxis].astype(np.float32)
+        elif self.output_format == "ch_time_freq":   # (B, 1, time, freq)
+            return log_mel.T[np.newaxis, np.newaxis].astype(np.float32)
+        else:
+            raise ValueError(f"Unknown mel output format: {self.output_format}")
+
+    @staticmethod
+    def _window_func(window_type):
+        """Return window function for given type."""
+        import scipy.signal
+        funcs = {
+            "hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym),
+            "hamming": lambda n, sym: scipy.signal.windows.hamming(n, sym=sym),
+            "sqrt_hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym) ** 0.5,
+            "none": lambda n, sym: None,
+        }
+        return funcs[window_type]

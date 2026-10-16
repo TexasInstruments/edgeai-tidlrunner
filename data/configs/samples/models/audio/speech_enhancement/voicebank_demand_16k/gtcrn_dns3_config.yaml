@@ -8,8 +8,17 @@ dataloader:
   path: ./data/datasets/VoiceBank-DEMAND-16k
 preprocess:
   sample_rate: 16000
-  audio_model_type: gtcrn  # dispatches STFTTransform (sqrt-Hann, n_fft=512, hop=256, center=False)
-postprocess: {}  # dispatched via PostProcessTransforms.from_kwargs() using task_type
+  stft:
+    n_fft: 512
+    hop_length: 256
+    win_length: 512
+    window: "sqrt_hann"  # sqrt-Hann periodic (sym=False) matches torch.hann_window
+    center: false
+    onesided: true
+    input_format: "freq_time_ri"  # matches preprocess output format for GenericISTFTTransform
+  output:
+    format: "freq_time_ri"  # (B, F, T, 2) -- GTCRN layout
+postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 model_surgery:
   enable: false
   shape_inference_mode: null

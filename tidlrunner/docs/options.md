@@ -91,7 +91,6 @@ Compile models and generate target-specific artifacts
 | `--resize_with_pad` | `preprocess.resize_with_pad` | `False` | resize image with padding to maintain aspect ratio |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | audio sample rate in Hz |
 | `--audio_duration` | `preprocess.audio_duration` | `4.0` | audio clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
-| `--audio_model_type` | `preprocess.audio_model_type` | `` | audio model architecture (vggish11, yamnet, gtcrn, gcrn) |
 | `--postprocess_enable` | `common.postprocess_enable` | `False` | enable postprocessing after inference |
 | `--postprocess_name` | `postprocess.name` | `` | name of the postprocessing pipeline |
 | `--postprocess_detection_threshold` | `postprocess.detection_threshold` | `0.3` | detection confidence threshold for postprocessing. eg. 0.3 |
@@ -179,7 +178,6 @@ Evaluate model accuracy against ground truth labels
 | `--resize_with_pad` | `preprocess.resize_with_pad` | `False` | resize image with padding to maintain aspect ratio |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | audio sample rate in Hz |
 | `--audio_duration` | `preprocess.audio_duration` | `4.0` | audio clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
-| `--audio_model_type` | `preprocess.audio_model_type` | `` | audio model architecture (vggish11, yamnet, gtcrn, gcrn) |
 | `--postprocess_enable` | `common.postprocess_enable` | `True` | enable postprocessing after inference |
 | `--postprocess_name` | `postprocess.name` | `` | name of the postprocessing pipeline |
 | `--postprocess_detection_threshold` | `postprocess.detection_threshold` | `0.3` | detection confidence threshold for postprocessing. eg. 0.3 |
@@ -308,7 +306,6 @@ Run inference using compiled models
 | `--resize_with_pad` | `preprocess.resize_with_pad` | `False` | resize image with padding to maintain aspect ratio |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | audio sample rate in Hz |
 | `--audio_duration` | `preprocess.audio_duration` | `4.0` | audio clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
-| `--audio_model_type` | `preprocess.audio_model_type` | `` | audio model architecture (vggish11, yamnet, gtcrn, gcrn) |
 | `--postprocess_enable` | `common.postprocess_enable` | `False` | enable postprocessing after inference |
 | `--postprocess_name` | `postprocess.name` | `` | name of the postprocessing pipeline |
 | `--postprocess_detection_threshold` | `postprocess.detection_threshold` | `0.3` | detection confidence threshold for postprocessing. eg. 0.3 |
@@ -400,7 +397,6 @@ Analyze model runtime and layer-level statistics
 | `--resize_with_pad` | `preprocess.resize_with_pad` | `False` | resize image with padding to maintain aspect ratio |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | audio sample rate in Hz |
 | `--audio_duration` | `preprocess.audio_duration` | `4.0` | audio clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
-| `--audio_model_type` | `preprocess.audio_model_type` | `` | audio model architecture (vggish11, yamnet, gtcrn, gcrn) |
 | `--postprocess_enable` | `common.postprocess_enable` | `False` | enable postprocessing after inference |
 | `--postprocess_name` | `postprocess.name` | `` | name of the postprocessing pipeline |
 | `--postprocess_detection_threshold` | `postprocess.detection_threshold` | `0.3` | detection confidence threshold for postprocessing. eg. 0.3 |

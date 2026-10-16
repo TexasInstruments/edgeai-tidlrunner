@@ -9,9 +9,18 @@ dataloader:
   path: ./data/datasets/VoiceBank-DEMAND-16k
 preprocess:
   sample_rate: 16000
-  audio_model_type: gcrn  # dispatches GCRNSTFTTransform (Hamming window, n_fft=320, hop=160, center=True)
   audio_duration: 4.0     # pad/truncate to 4s; GCRN expects exactly (1, 2, 401, 161)
-postprocess: {}  # dispatched via PostProcessTransforms.from_kwargs() using task_type
+  stft:
+    n_fft: 320
+    hop_length: 160
+    win_length: 320
+    window: "hamming"  # Hamming (sym=True) matches GCRN training code
+    center: true
+    onesided: true
+    input_format: "ri_time_freq"  # matches preprocess output format for GenericISTFTTransform
+  output:
+    format: "ri_time_freq"  # (B, 2, T, F) -- GCRN layout
+postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 model_surgery: false
 session:
   session_name: tvmrt

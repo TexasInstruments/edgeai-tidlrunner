@@ -28,6 +28,7 @@
 
 
 import numpy as np
+import scipy.signal
 
 
 class SoundClassificationPostProcess:
@@ -106,6 +107,99 @@ class SpeechEnhancementPostProcess:
         info_dict['enhanced_waveform'] = waveform.astype(np.float32)
 
         # Pass original tensor through — evaluate() reads from info_dict
+        return tensor, info_dict
+
+
+class GenericISTFTTransform:
+    """Config-driven inverse STFT for speech enhancement postprocessing.
+
+    Reads the same STFT parameters from config as preprocess (shared stft config),
+    eliminating parameter drift between analysis and synthesis.
+
+    Input formats (matching preprocess output formats):
+      - freq_time_ri       : (B, F, T, 2)  -- GTCRN default
+      - ri_time_freq       : (B, 2, T, F)  -- GCRN default
+      - ri_freq_time : (B, 2, F, T)  -- alternative
+
+    Window `sym` inferred from window type (same logic as preprocess):
+      - sqrt_hann -> sym=False (periodic, matches torch.hann_window)
+      - hamming   -> sym=True  (matches GCRN training code)
+      - else      -> sym=False (default periodic)
+
+    Produces `enhanced_waveform` in `info_dict` for evaluation.
+    Returns original tensor unchanged (passthrough for evaluation pipeline).
+    """
+
+    WINDOW_FUNCS = {
+        "hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym),
+        "hamming": lambda n, sym: scipy.signal.windows.hamming(n, sym=sym),
+        "sqrt_hann": lambda n, sym: scipy.signal.windows.hann(n, sym=sym) ** 0.5,
+    }
+
+    VALID_INPUT_FORMATS = (
+        "freq_time_ri",       # (B, F, T, 2)
+        "ri_time_freq",       # (B, 2, T, F)
+        "ri_freq_time", # (B, 2, F, T)
+    )
+
+    def __init__(self, stft_config):
+        # Support both dict and SimpleNamespace/AttrDict
+        def _get(cfg, key, default=None):
+            if hasattr(cfg, 'get'):
+                return cfg.get(key, default)
+            return getattr(cfg, key, default)
+        
+        self.n_fft = _get(stft_config, "n_fft")
+        self.hop_length = _get(stft_config, "hop_length")
+        self.win_length = _get(stft_config, "win_length", self.n_fft)
+        self.window_type = _get(stft_config, "window")
+        self.center = _get(stft_config, "center")
+        self.input_format = _get(stft_config, "input_format", "freq_time_ri")
+
+        if self.input_format not in self.VALID_INPUT_FORMATS:
+            raise ValueError(
+                f"Invalid input format '{self.input_format}'. "
+                f"Valid: {self.VALID_INPUT_FORMATS}"
+            )
+
+        # Infer window symmetry from window type (same as preprocess)
+        if self.window_type == "sqrt_hann":
+            self.sym = False  # periodic, matches torch.hann_window
+        elif self.window_type == "hamming":
+            self.sym = True   # matches GCRN training code
+        else:
+            self.sym = False  # default periodic
+
+    def __call__(self, tensor, info_dict):
+        import librosa
+        import scipy.signal
+
+        output = tensor[0] if isinstance(tensor, list) else tensor
+        output = np.squeeze(output, axis=0)
+
+        # Parse input based on format
+        if self.input_format == "freq_time_ri":        # GTCRN: (F, T, 2)
+            enhanced_complex = output[..., 0] + 1j * output[..., 1]
+        elif self.input_format == "ri_time_freq":      # GCRN: (2, T, F)
+            real, imag = output[0], output[1]         # (T, F) each
+            enhanced_complex = (real + 1j * imag).T   # (F, T)
+        elif self.input_format == "ri_freq_time": # (2, F, T)
+            real, imag = output[0], output[1]
+            enhanced_complex = real + 1j * imag
+        else:
+            raise ValueError(f"Unknown input format: {self.input_format}")
+
+        # ISTFT
+        window = self.WINDOW_FUNCS[self.window_type](self.win_length, sym=self.sym)
+        waveform = librosa.istft(
+            enhanced_complex,
+            hop_length=self.hop_length,
+            win_length=self.win_length,
+            window=window,
+            center=self.center,
+        )
+
+        info_dict['enhanced_waveform'] = waveform.astype(np.float32)
         return tensor, info_dict
 
 

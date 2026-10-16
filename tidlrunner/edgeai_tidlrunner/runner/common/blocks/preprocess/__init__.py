@@ -34,7 +34,7 @@ from ....common.bases import transforms_base
 from ...settings import constants
 from ...settings.constants import presets
 from .transforms import *
-from .audio_transforms import AudioLoadAndResample, VGGishMelSpectrogram, YAMNetMelSpectrogram, STFTTransform, GCRNSTFTTransform
+from .audio_transforms import AudioLoadAndResample, VGGishMelSpectrogram, YAMNetMelSpectrogram, STFTTransform, GCRNSTFTTransform, GenericSTFTTransform, GenericMelSpectrogramTransform
 
 try:
     from .bev_detection import *
@@ -344,25 +344,47 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
     # audio preprocessing classmethods
     ###############################################################
     @classmethod
-    def create_transforms_audio_classification(cls, settings, sample_rate=16000, audio_duration=4.0,
-                                                audio_model_type=None, **kwargs):
-        if audio_model_type == 'yamnet':
-            transforms_list = [YAMNetMelSpectrogram(sample_rate=sample_rate)]
-        else:
-            transforms_list = [VGGishMelSpectrogram(sample_rate=sample_rate, audio_duration=audio_duration)]
-        transforms_kwargs = dict(sample_rate=sample_rate, audio_duration=audio_duration,
-                                 audio_model_type=audio_model_type, **kwargs)
+    def create_transforms_audio_classification(cls, settings, sample_rate=16000, audio_duration=4.0, **kwargs):
+        # Explicit config required (stft + mel + output)
+        preprocess_cfg = getattr(settings, 'preprocess', None)
+        stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None
+        mel_cfg = getattr(preprocess_cfg, 'mel', None) if preprocess_cfg else None
+        output_cfg = getattr(preprocess_cfg, 'output', None) if preprocess_cfg else None
+        
+        if not (stft_cfg and mel_cfg and output_cfg):
+            raise ValueError(
+                "Explicit stft, mel, and output config required for audio classification"
+            )
+        
+        transforms_list = [GenericMelSpectrogramTransform(
+            sample_rate=sample_rate,
+            stft_config=stft_cfg,
+            mel_config=mel_cfg,
+            output_config=output_cfg,
+            audio_duration=audio_duration,
+        )]
+        transforms_kwargs = dict(sample_rate=sample_rate, audio_duration=audio_duration, **kwargs)
         return transforms_list, transforms_kwargs
 
     @classmethod
-    def create_transforms_audio_speechenhancement(cls, settings, audio_model_type=None,
-                                              sample_rate=16000, audio_duration=4.0, **kwargs):
-        if audio_model_type == 'gcrn':
-            transforms_list = [GCRNSTFTTransform(sample_rate=sample_rate, audio_duration=audio_duration)]
-        else:
-            transforms_list = [STFTTransform()]
-        return transforms_list, dict(audio_model_type=audio_model_type,
-                                     sample_rate=sample_rate, audio_duration=audio_duration, **kwargs)
+    def create_transforms_audio_speechenhancement(cls, settings, sample_rate=16000, audio_duration=4.0, **kwargs):
+        # Explicit config required (stft + output)
+        preprocess_cfg = getattr(settings, 'preprocess', None)
+        stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None
+        output_cfg = getattr(preprocess_cfg, 'output', None) if preprocess_cfg else None
+        
+        if not (stft_cfg and output_cfg):
+            raise ValueError(
+                "Explicit stft and output config required for audio speech enhancement"
+            )
+        
+        transforms_list = [GenericSTFTTransform(
+            sample_rate=sample_rate,
+            stft_config=stft_cfg,
+            output_config=output_cfg,
+            audio_duration=audio_duration,
+        )]
+        return transforms_list, dict(sample_rate=sample_rate, audio_duration=audio_duration, **kwargs)
 
     def set_size_details(self, resize, crop):
         for t in self.transforms:
