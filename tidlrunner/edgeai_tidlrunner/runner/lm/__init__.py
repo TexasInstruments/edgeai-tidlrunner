@@ -26,4 +26,5 @@
 # OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-from .pipelines.lmevaluate import LMEvaluate
+from . import pipelines
+from .pipelines import get_command_modules, get_command_pipelines, get_pipeline

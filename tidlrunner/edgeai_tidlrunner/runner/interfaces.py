@@ -37,7 +37,7 @@ import functools
 import re
 import importlib
 
-from edgeai_tidlrunner.runner import common, manager
+from edgeai_tidlrunner.runner import common, manager, pipelines
 
 
 def get_package_names():
@@ -45,12 +45,12 @@ def get_package_names():
 
 
 def get_command_pipelines(**kwargs):
-    command_pipelines_dict = common.get_command_pipelines(**kwargs)
+    command_pipelines_dict = pipelines.get_command_pipelines(**kwargs)
     return command_pipelines_dict
 
 
 def get_pipeline(pipeline_name):
-    return common.get_pipeline(pipeline_name)
+    return pipelines.get_pipeline(pipeline_name)
 
 
 def get_pipeline_manager(command, **kwargs):

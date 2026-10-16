@@ -36,15 +36,15 @@ import yaml
 import re
 
 from ..rtwrapper.core import presets
-from .common import bases, utils, pipelines
+from .common import bases, utils
 from .common.bases.pipeline_base import PipelineBase
 from .common import utils
+from . import pipelines
 
 
 class PipelineManager(PipelineBase):
     ARGS_DICT = {}
     COPY_ARGS = {}
-    PIPELINES = pipelines
 
     def __init__(self, command, pipeline_names, **kwargs):
         super().__init__()
@@ -55,7 +55,7 @@ class PipelineManager(PipelineBase):
         command_kwargs = copy.deepcopy(command_kwargs)
         command_kwargs['common.capture_log'] = capture_log
 
-        command_module = getattr(self.PIPELINES, pipeline_name)
+        command_module = pipelines.get_command_modules()[pipeline_name]
 
         runner_obj = command_module(**command_kwargs)
         try:
@@ -187,7 +187,7 @@ class PipelineManager(PipelineBase):
         rest_args_list = []
         run_dict = {}
         for pipeline_idx, pipeline_name in enumerate(self.pipeline_names):
-            command_module = getattr(self.PIPELINES, pipeline_name)
+            command_module = pipelines.get_command_modules()[pipeline_name]
             command_args, rest_args = command_module.get_arg_parser().parse_known_args()    
             rest_args_list.append(rest_args)
 

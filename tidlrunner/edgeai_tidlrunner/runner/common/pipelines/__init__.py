@@ -56,3 +56,33 @@ def get_command_pipelines(**kwargs):
         'help':'HelpRunner',
     }
     return command_module_name_dict
+
+
+def get_pipeline(pipeline_name):
+    command_pipelines_dict = get_command_pipelines()
+    return command_pipelines_dict[pipeline_name]
+
+
+def get_command_modules(**kwargs):
+    return {
+        'InferModel': InferModel,
+        'CompileModel': CompileModel,
+        'InferEvaluate': InferEvaluate,
+        'CompileAnalyzeNoTIDL': CompileAnalyzeNoTIDL,
+        'InferAnalyzeNoTIDL': InferAnalyzeNoTIDL,
+        'CompileAnalyzeTIDL32': CompileAnalyzeTIDL32,
+        'InferAnalyzeTIDL32': InferAnalyzeTIDL32,
+        'CompileAnalyzeTIDL': CompileAnalyzeTIDL,
+        'InferAnalyzeTIDL': InferAnalyzeTIDL,
+        'InferAnalyzeFinal': InferAnalyzeFinal,
+        'GenReport': GenReport,
+        'ModelSurgery': ModelSurgery,
+        'ExtractNodes': ExtractNodes,
+        'PackageArtifacts': PackageArtifacts,
+        'GenerateModelInspectorJSON': GenerateModelInspectorJSON,
+        'GenerateModelInspectorHTML': GenerateModelInspectorHTML,
+        'UpdateModelInspectorEVMPerfJSON': UpdateModelInspectorEVMPerfJSON,
+        'UpdateModelInspectorEVMAccuracyJSON': UpdateModelInspectorEVMAccuracyJSON,
+        'HelpRunner': HelpRunner,
+    }
+

@@ -37,7 +37,7 @@ from pathlib import Path
 from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
 from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 from edgeai_tidlrunner.runner.common.settings.constants import TaskType
-from edgeai_tidlrunner.runner.lm.blocks.pipeline_configs import PipelineConfigResolver
+from edgeai_tidlrunner.runner.lm.blocks.utils.pipeline_configs import PipelineConfigResolver
 
 # Parent of lmevaluate_/ and lmdemo_/ — add to sys.path so both are importable as packages
 _LM_BACKENDS_DIR = str(Path(__file__).parent)

@@ -34,7 +34,7 @@ from pathlib import Path
 from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
 from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
 from edgeai_tidlrunner.runner.common.settings.constants import TaskType
-from edgeai_tidlrunner.runner.lm.blocks.pipeline_configs import PipelineConfigResolver
+from edgeai_tidlrunner.runner.lm.blocks.utils.pipeline_configs import PipelineConfigResolver
 
 # Directory that contains unified_inference.py and demo_server.py
 _LM_BACKENDS_DIR = str(Path(__file__).parent / 'lmdemo_')

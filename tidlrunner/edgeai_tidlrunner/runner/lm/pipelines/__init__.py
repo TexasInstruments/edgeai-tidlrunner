@@ -39,3 +39,15 @@ def get_command_pipelines(**kwargs):
     }
     return command_module_name_dict
 
+
+def get_pipeline(pipeline_name):
+    command_pipelines_dict = get_command_pipelines()
+    return command_pipelines_dict[pipeline_name]
+
+
+def get_command_modules(**kwargs):
+    return {
+        'LMEvaluate': LMEvaluate,
+        'LMDemo': LMDemo
+    }
+
