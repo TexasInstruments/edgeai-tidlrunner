@@ -421,7 +421,15 @@ class OnnxLMEval(_TemplateLM):
         is_embeds = True
         seq_len   = input_ids.shape[1]
 
+        # Attention mask (all valid) — required by decoders that take attention_mask.
+        # Prefill: full context [1, seq_len]; Decode: [1, past_len + 1].
         attn = None
+        if engine._needs_attn_mask:
+            if past_len == 0:
+                attn = np.ones((1, seq_len), dtype=np.int64)
+            else:
+                attn = np.ones((1, past_len + 1), dtype=np.int64)
+
         if engine._needs_pos_ids:
             pos = engine.pos_builder.for_prefill(seq_len) if past_len == 0 \
                   else engine.pos_builder.for_decode_step(past_len)

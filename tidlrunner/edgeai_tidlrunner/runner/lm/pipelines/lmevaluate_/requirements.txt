@@ -2,7 +2,7 @@
 # GPU build required for nvfp4 / fp16 models; CPU build works for fp32 only.
 # Only ONE of these should be installed at a time — the CPU 'onnxruntime'
 # package shadows 'onnxruntime-gpu' if both are present.
-onnxruntime-gpu          # GPU (CUDA) — recommended
+# onnxruntime-gpu          # GPU (CUDA) — recommended
 # onnxruntime            # CPU-only fallback
 
 # ── Tokenizers / processors ───────────────────────────────────────────────────

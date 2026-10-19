@@ -164,6 +164,20 @@ class LMEvaluate(CompileModelBase):
         # ── Step 2: parse common evaluation settings ─────────────────────────
         tasks_str       = common_kwargs.get('lm_tasks', 'mmlu')
         task_list       = [t.strip() for t in tasks_str.split(',') if t.strip()]
+
+        # Append _{tasks_name} to run_dir so results are saved in a
+        # directory that reflects the evaluated task(s), e.g.
+        #   work_dirs/evaluate/llm/llm-487b9104_x_mobius_gemma-2-2b_llm_mmlu
+        tasks_name = '_'.join(task_list)
+        if tasks_name:
+            new_run_dir = f"{self.run_dir.rstrip(os.sep)}_{tasks_name}"
+            if new_run_dir != self.run_dir:
+                os.makedirs(os.path.dirname(new_run_dir), exist_ok=True)
+                if os.path.exists(self.run_dir) and not os.path.exists(new_run_dir):
+                    os.rename(self.run_dir, new_run_dir)
+                os.makedirs(new_run_dir, exist_ok=True)
+                self.run_dir = new_run_dir
+                self.result_yaml = os.path.join(self.run_dir, 'result.yaml')
         batch_size      = int(common_kwargs.get('lm_batch_size', 16))
         limit           = common_kwargs.get('lm_limit', None)
         num_fewshot     = common_kwargs.get('lm_num_fewshot', None)
