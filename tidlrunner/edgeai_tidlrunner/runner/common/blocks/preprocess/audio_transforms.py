@@ -47,6 +47,20 @@ import numpy as np
 import scipy.signal
 
 
+def _resample_to_target(waveform, info_dict, target_sr):
+    """Resample waveform to target_sr if info_dict['sample_rate'] differs.
+
+    Dataloaders return audio at the file's native rate and record it in
+    info_dict['sample_rate']; transforms must bring it to the model rate.
+    """
+    source_sr = info_dict.get('sample_rate', target_sr) if info_dict else target_sr
+    if source_sr != target_sr:
+        import librosa
+        waveform = librosa.resample(waveform, orig_sr=source_sr, target_sr=target_sr)
+        info_dict['sample_rate'] = target_sr
+    return waveform
+
+
 class AudioLoadAndResample:
     """Load audio from a file path and resample to target sample rate.
 
@@ -433,6 +447,7 @@ class GenericSTFTTransform:
         import scipy.signal
 
         waveform = np.asarray(waveform, dtype=np.float32).ravel()
+        waveform = _resample_to_target(waveform, info_dict, self.sample_rate)
 
         # Pad/crop if audio_duration specified (for fixed-length models like GCRN)
         if self.audio_duration is not None:
@@ -559,6 +574,7 @@ class GenericMelSpectrogramTransform:
         import scipy.signal
 
         waveform = np.asarray(waveform, dtype=np.float32).ravel()
+        waveform = _resample_to_target(waveform, info_dict, self.sample_rate)
 
         # Pad/crop if audio_duration specified (for fixed-length models like VGGish11)
         if self.audio_duration is not None:
