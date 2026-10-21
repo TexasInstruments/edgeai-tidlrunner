@@ -27,6 +27,12 @@ preprocess:
   bev_size: null
   pc_range: null
   queue_length: null
+  # audio - a null value keeps the whole sub-dict of that key
+  sample_rate: null
+  audio_duration: null
+  stft: null
+  mel: null
+  output: null
 session:
   name: null
   session_name: null

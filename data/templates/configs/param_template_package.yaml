@@ -7,6 +7,12 @@ preprocess:
   resize: 256
   resize_with_pad: false
   reverse_channels: false
+  # audio - a null value keeps the whole sub-dict of that key in param.yaml
+  sample_rate: 16000
+  audio_duration: null
+  stft: null
+  mel: null
+  output: null
 session:
   artifacts_folder: artifacts
   input_data_layout: NCHW
