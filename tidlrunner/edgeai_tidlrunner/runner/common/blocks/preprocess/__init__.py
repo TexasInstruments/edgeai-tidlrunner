@@ -344,7 +344,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
     # audio preprocessing classmethods
     ###############################################################
     @classmethod
-    def create_transforms_audio_classification(cls, settings, sample_rate=16000, audio_duration=4.0, **kwargs):
+    def create_transforms_audio_classification(cls, settings, sample_rate=16000, audio_duration=None, **kwargs):
         # Explicit config required (stft + mel + output)
         preprocess_cfg = getattr(settings, 'preprocess', None)
         stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None
@@ -367,7 +367,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
         return transforms_list, transforms_kwargs
 
     @classmethod
-    def create_transforms_audio_speechenhancement(cls, settings, sample_rate=16000, audio_duration=4.0, **kwargs):
+    def create_transforms_audio_speechenhancement(cls, settings, sample_rate=16000, audio_duration=None, **kwargs):
         # Explicit config required (stft + output)
         preprocess_cfg = getattr(settings, 'preprocess', None)
         stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None

@@ -160,7 +160,7 @@ The following CLI arguments (and YAML config fields) control audio preprocessing
 | Argument | YAML field | Default | Description |
 | --- | --- | --- | --- |
 | `--sample_rate` | `preprocess.sample_rate` | `16000` | Audio sample rate in Hz |
-| `--audio_duration` | `preprocess.audio_duration` | `4.0` | Clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this) |
+| `--audio_duration` | `preprocess.audio_duration` | `None` | Clip duration in seconds; pad/crop the waveform to this length (VGGish11 and GCRN set 4.0 in their configs); unset = variable length |
 
 **Explicit config required in YAML**:
 

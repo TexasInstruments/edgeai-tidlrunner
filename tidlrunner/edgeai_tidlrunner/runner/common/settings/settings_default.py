@@ -172,7 +172,7 @@ SETTINGS_DEFAULT['commands.compile'] = SETTINGS_DEFAULT['common.basic'] | SETTIN
     'resize_with_pad':          {'dest':'preprocess.resize_with_pad', 'default':False, 'type':utils.str_to_bool, 'metavar':'value', 'help': 'resize image with padding to maintain aspect ratio'},
     # audio preprocess
     'sample_rate':              {'dest':'preprocess.sample_rate', 'default':16000, 'type':int, 'metavar':'value', 'help': 'audio sample rate in Hz'},
-    'audio_duration':           {'dest':'preprocess.audio_duration', 'default':4.0, 'type':float, 'metavar':'value', 'help': 'audio clip duration in seconds (used by VGGish11 and GCRN; YAMNet/GTCRN ignore this)'},
+    'audio_duration':           {'dest':'preprocess.audio_duration', 'default':None, 'type':float, 'metavar':'value', 'help': 'audio clip duration in seconds; pad/crop the waveform to this length (VGGish11 and GCRN set 4.0 in their configs); unset = variable length'},
     # postprocess
     'postprocess_enable':       {'dest': 'common.postprocess_enable', 'default': False, 'type': utils.str_to_bool, 'metavar': 'value', 'help': 'enable postprocessing after inference'},
     'postprocess_name':         {'dest': 'postprocess.name', 'default': None, 'type': str, 'metavar': 'value', 'help': 'name of the postprocessing pipeline'},
