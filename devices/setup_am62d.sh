@@ -9,7 +9,7 @@
 #   source devices/am62d_env.sh              # per shell, see that file
 #
 # It installs both cross-toolchains this flow needs into
-# tools/tidl_tools_package/bin/ — ARM GCC 15.2 and C7x CGT 5.0.0.LTS, each
+# tools/tidl_tools_package/bin/ — ARM GCC 15.2 and C7x CGT 6.2.0.LTS, each
 # skipped if already present — the x86 TVM wheel (force-reinstall so it wins
 # over any resolved tvm), tidlrunner[pc,audio] + tools + onnxruntime, and
 # tidl_onnx_model_optimizer (which this flow needs but the standard
@@ -21,11 +21,26 @@
 
 set -e
 
-# AM62D TVM wheel (x86, cp310). Override with AM62D_TVM_WHEEL.
-AM62D_TVM_WHEEL="${AM62D_TVM_WHEEL:-https://software-dl.ti.com/mctools/esd/tvm/c7x/am62d/12_1/tvm-0.18.0-0git6acc98882-cp310-cp310-linux_x86_64.whl}"
+# ---------------------------------------------------------------------------
+# TVM + TIDL RC version pins — update these together on an RC bump.
+# Checklist: tidlrunner/docs/am62d_rc_migration.md.
+# ---------------------------------------------------------------------------
+# AM62D TVM wheel (x86, cp310): URL or local path. The 12.2 RC wheel
+# (ti_tvm_am62x-3.0.4) is not published on software-dl yet, so there is no
+# default — set AM62D_TVM_WHEEL to the wheel you were given.
+AM62D_TVM_WHEEL="${AM62D_TVM_WHEEL:-}"
+# C7x CGT version the wheel's C7x codegen needs (12.2 RC: 6.2.0.LTS, see the
+# wheel's tvm/ti_example/setup_deps.sh CGT_VERSION). Keep in sync with am62d_env.sh.
+_CGT_VER="${C7X_CGT_VERSION:-6.2.0.LTS}"
 
 # Ref for tidl_onnx_model_optimizer — match the TVM wheel's bundled tools version.
 TIDL_OPT_REF="${TIDL_OPT_REF:-11_02_16_00}"
+
+if [ -z "$AM62D_TVM_WHEEL" ]; then
+    echo "Error: AM62D_TVM_WHEEL is not set. Point it at the AM62D x86 TVM wheel (URL or path):"
+    echo "       AM62D_TVM_WHEEL=/path/to/ti_tvm_am62x-<ver>-cp310-cp310-linux_x86_64.whl ./devices/setup_am62d.sh"
+    exit 1
+fi
 
 # Repo root, resolved from this script's location (works from any cwd).
 _REPO_ROOT="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -59,10 +74,8 @@ else
     rm -f "$_TOOLS_BIN/$_GCC_NAME.tar.xz"
 fi
 
-# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. Version/URL mirror
-# download.py:404 / :785 (the standard flow's source of truth); it only fetches
-# this on the 11.2.16/11.2 paths, so don't rely on setup_runner_pc.sh for it.
-_CGT_VER="${C7X_CGT_VERSION:-5.0.0.LTS}"
+# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. URL pattern mirrors the
+# wheel's ti_example/setup_deps.sh; version pinned at the top of this script.
 _CGT_NAME="ti-cgt-c7000_${_CGT_VER}"
 _CGT_FILE="ti_cgt_c7000_${_CGT_VER}_linux-x64_installer.bin"
 C7X_CGT_URL="${C7X_CGT_URL:-https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/${_CGT_VER}/${_CGT_FILE}}"
@@ -79,6 +92,16 @@ else
     [ -d "$_TOOLS_BIN/$_CGT_NAME" ] || {
         echo "Error: installer did not produce $_TOOLS_BIN/$_CGT_NAME"; exit 1; }
 fi
+
+# The wheel's distribution name changed across RCs (12.1: `tvm`, 12.2:
+# `ti_tvm_am62x`) but every variant installs the same `tvm/` package dir, so
+# remove any previous one first — otherwise their files mix in site-packages.
+for _dist in tvm ti_tvm_am62x; do
+    if pip show "$_dist" >/dev/null 2>&1; then
+        echo "INFO: uninstalling previous TVM distribution '$_dist'..."
+        pip uninstall -y "$_dist"
+    fi
+done
 
 echo "INFO: installing x86 TVM wheel (force-reinstall)..."
 echo "INFO:   $AM62D_TVM_WHEEL"

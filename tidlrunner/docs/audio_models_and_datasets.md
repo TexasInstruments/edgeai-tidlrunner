@@ -4,23 +4,23 @@ This guide covers how to run audio model pipelines in **edgeai-tidlrunner** on *
 
 ## Supported Models
 
-| Model | Task | Dataset | Input Shape | TIDL |
-| --- | --- | --- | --- | --- |
-| VGGish11 | Sound classification | UrbanSound8K | `(1, 1, 64, 126)` | Yes (FP32→INT8, TVM rt) |
-| YAMNet | Sound classification | UrbanSound8K | `(1, 1, 96, 64)` | Yes (FP32→INT8, TVM rt) |
-| GTCRN | Speech enhancement | VoiceBank-DEMAND-16k | `(1, 257, T, 2)` | No (ARM CPU) |
-| GCRN | Speech enhancement | VoiceBank-DEMAND-16k | `(1, 2, 401, 161)` | Yes (INT16, AM62D) |
+| Model    | Task                 | Dataset              | Input Shape        | TIDL                    |
+| -------- | -------------------- | -------------------- | ------------------ | ----------------------- |
+| VGGish11 | Sound classification | UrbanSound8K         | `(1, 1, 64, 126)`  | Yes (FP32→INT8, TVM rt) |
+| YAMNet   | Sound classification | UrbanSound8K         | `(1, 1, 96, 64)`   | Yes (FP32→INT8, TVM rt) |
+| GTCRN    | Speech enhancement   | VoiceBank-DEMAND-16k | `(1, 257, T, 2)`   | No (ARM CPU)            |
+| GCRN     | Speech enhancement   | VoiceBank-DEMAND-16k | `(1, 2, 401, 161)` | Yes (INT16, AM62D)      |
 
 ## Expected Accuracy
 
 Speech-enhancement metrics below are the **ARM CPU FP32 reference** values (`model_info.metric_reference` in each config); GCRN's on-device 16-bit TIDL accuracy is a feasibility trial and may differ.
 
-| Model | Hardware | Dataset (samples) | Metric | Value |
-| --- | --- | --- | --- | --- |
-| VGGish11 | TIDL INT8 | UrbanSound8K fold-10 (837) | top1 / top5 / f1_macro | 77.3% / 94.3% / 78.5% |
-| YAMNet | TIDL INT8 | UrbanSound8K fold-10 (837) | top1 / top5 / f1_macro | 54.5% / 89.6% / 54.6% |
-| GTCRN | CPU FP32 | VoiceBank-DEMAND-16k test (824) | PESQ / STOI / SI-SDR | 2.508 / 0.915 / 15.7 dB |
-| GCRN | CPU FP32 | VoiceBank-DEMAND-16k test (824) | PESQ / STOI / SI-SDR | 2.246 / 0.922 / 17.7 dB |
+| Model    | Hardware  | Dataset (samples)               | Metric                 | Value                   |
+| -------- | --------- | ------------------------------- | ---------------------- | ----------------------- |
+| VGGish11 | TIDL INT8 | UrbanSound8K fold-10 (837)      | top1 / top5 / f1_macro | 77.3% / 94.3% / 78.5%   |
+| YAMNet   | TIDL INT8 | UrbanSound8K fold-10 (837)      | top1 / top5 / f1_macro | 54.5% / 89.6% / 54.6%   |
+| GTCRN    | CPU FP32  | VoiceBank-DEMAND-16k test (824) | PESQ / STOI / SI-SDR   | 2.508 / 0.915 / 15.7 dB |
+| GCRN     | CPU FP32  | VoiceBank-DEMAND-16k test (824) | PESQ / STOI / SI-SDR   | 2.246 / 0.922 / 17.7 dB |
 
 ## Prerequisites
 
@@ -30,8 +30,11 @@ Then, once per shell, source the toolchain env:
 
 ```bash
 pyenv activate tidlrunner-am62d
-source devices/am62d_env.sh
+source devices/am62d_env.sh                      # CPU TIDL tools (default)
+# AM62D_TIDL_TOOLS=gpu source devices/am62d_env.sh  # GPU TIDL tools: faster host emulation, needs an NVIDIA driver
 ```
+
+See [GPU TIDL tools](setup_am62d.md#gpu-tidl-tools-faster-host-emulation) for the trade-offs.
 
 ## Download Datasets
 
@@ -119,48 +122,54 @@ data/configs/samples/models/audio/
 
 ## Running Pipelines
 
-All commands are run from the repo root (`edgeai-tidlrunner/`) with the AM62D env sourced (`source devices/am62d_env.sh`; see Prerequisites).
+All commands are run from the repo root (`edgeai-tidlrunner/`) with the AM62D env sourced (`source devices/am62d_env.sh`; see Prerequisites). Each config sets `target_device: AM62D`, but pass `--target_device AM62D` on the command line too; the CLI default (AM62A) otherwise picks the wrong TIDL environment.
 
 ### VGGish11 — Sound Classification
 
 ```bash
-tidlrunner-cli compile  --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
-tidlrunner-cli infer    --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
-tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
+tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
+tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
+tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ```
 
 ### YAMNet — Sound Classification
 
 ```bash
-tidlrunner-cli compile  --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
-tidlrunner-cli infer    --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
-tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
+tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
+tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
+tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ```
 
 ### GTCRN — Speech Enhancement (ARM CPU)
 
 ```bash
-tidlrunner-cli compile  --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
-tidlrunner-cli infer    --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
-tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
+CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
+tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
+tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
+tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ```
 
 ### GCRN — Speech Enhancement
 
+GCRN compile takes much longer than the classifiers (INT16 calibration dominates; see `advanced_options:calibration_frames` and `calibration_iterations` in the config). Use the GPU TIDL tools if you have them. The same commands work for the `gcrn_g16_fixed_4sec_tvmrt_config.yaml` variant (set `CFG` to it).
+
 ```bash
-tidlrunner-cli compile  --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
-tidlrunner-cli infer    --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
-tidlrunner-cli evaluate --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
+tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
+tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
+tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ```
 
 ## Audio-Specific Settings
 
 The following CLI arguments (and YAML config fields) control audio preprocessing. **All audio models now use explicit config** — the legacy `audio_model_type` dispatch has been removed.
 
-| Argument | YAML field | Default | Description |
-| --- | --- | --- | --- |
-| `--sample_rate` | `preprocess.sample_rate` | `16000` | Audio sample rate in Hz |
-| `--audio_duration` | `preprocess.audio_duration` | `None` | Clip duration in seconds; pad/crop the waveform to this length (VGGish11 and GCRN set 4.0 in their configs); unset = variable length |
+| Argument           | YAML field                  | Default | Description                                                                                                                          |
+| ------------------ | --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--sample_rate`    | `preprocess.sample_rate`    | `16000` | Audio sample rate in Hz                                                                                                              |
+| `--audio_duration` | `preprocess.audio_duration` | `None`  | Clip duration in seconds; pad/crop the waveform to this length (VGGish11 and GCRN set 4.0 in their configs); unset = variable length |
 
 **Explicit config required in YAML**:
 
@@ -169,26 +178,26 @@ The following CLI arguments (and YAML config fields) control audio preprocessing
 ```yaml
 preprocess:
   sample_rate: 16000
-  audio_duration: 4.0          # optional; VGGish11 requires
+  audio_duration: 4.0 # optional; VGGish11 requires
   stft:
-    n_fft: 1024                # or 512 for YAMNet
-    hop_length: 512            # or 160 for YAMNet
-    win_length: 1024           # or 400 for YAMNet
+    n_fft: 1024 # or 512 for YAMNet
+    hop_length: 512 # or 160 for YAMNet
+    win_length: 1024 # or 400 for YAMNet
     window: "hann"
     center: true
     onesided: true
   mel:
     n_mels: 64
-    fmin: 0.0                  # or 125.0 for YAMNet
-    fmax: 8000.0               # or 7500.0 for YAMNet
+    fmin: 0.0 # or 125.0 for YAMNet
+    fmax: 8000.0 # or 7500.0 for YAMNet
     htk: true
-    power: 2.0                 # or 1.0 for YAMNet
-    log_offset: 1e-9           # or 0.001 for YAMNet
+    power: 2.0 # or 1.0 for YAMNet
+    log_offset: 1e-9 # or 0.001 for YAMNet
     normalize: null
   output:
-    format: "ch_freq_time"     # or "ch_time_freq" for YAMNet
-    target_frames: 126         # VGGish11 only
-    patch_frames: 96           # YAMNet only
+    format: "ch_freq_time" # or "ch_time_freq" for YAMNet
+    target_frames: 126 # VGGish11 only
+    patch_frames: 96 # YAMNet only
 ```
 
 ### Speech Enhancement (GTCRN, GCRN)
@@ -196,25 +205,25 @@ preprocess:
 ```yaml
 preprocess:
   sample_rate: 16000
-  audio_duration: 4.0          # GCRN only
+  audio_duration: 4.0 # GCRN only
   stft:
-    n_fft: 512                 # or 320 for GCRN
-    hop_length: 256            # or 160 for GCRN
-    win_length: 512            # or 320 for GCRN
-    window: "sqrt_hann"        # or "hamming" for GCRN
-    center: false              # or true for GCRN
+    n_fft: 512 # or 320 for GCRN
+    hop_length: 256 # or 160 for GCRN
+    win_length: 512 # or 320 for GCRN
+    window: "sqrt_hann" # or "hamming" for GCRN
+    center: false # or true for GCRN
     onesided: true
-    input_format: "freq_time_ri"  # or "ri_time_freq" for GCRN
+    input_format: "freq_time_ri" # or "ri_time_freq" for GCRN
   output:
-    format: "freq_time_ri"        # or "ri_time_freq" for GCRN
+    format: "freq_time_ri" # or "ri_time_freq" for GCRN
 ```
 
-| Model | STFT window | Center | Output format | Input format (postprocess) |
-| --- | --- | --- | --- | --- |
-| VGGish11 | Hann | true | `ch_freq_time` | N/A |
-| YAMNet | Hann | true | `ch_time_freq` | N/A |
-| GTCRN | sqrt-Hann | false | `freq_time_ri` | `freq_time_ri` |
-| GCRN | Hamming | true | `ri_time_freq` | `ri_time_freq` |
+| Model    | STFT window | Center | Output format  | Input format (postprocess) |
+| -------- | ----------- | ------ | -------------- | -------------------------- |
+| VGGish11 | Hann        | true   | `ch_freq_time` | N/A                        |
+| YAMNet   | Hann        | true   | `ch_time_freq` | N/A                        |
+| GTCRN    | sqrt-Hann   | false  | `freq_time_ri` | `freq_time_ri`             |
+| GCRN     | Hamming     | true   | `ri_time_freq` | `ri_time_freq`             |
 
 ## TIDL Support Notes
 
