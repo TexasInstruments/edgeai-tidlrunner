@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional
 from edgeai_tidlrunner.rtwrapper.options import enumerations
 from edgeai_tidlrunner.runner.common import utils
 from edgeai_tidlrunner.runner.common.settings import settings_default  # noqa: F401  (populates SETTINGS_DEFAULT)
-from edgeai_tidlrunner.runner.common.settings.constants import SETTINGS_DEFAULT
+from edgeai_tidlrunner.runner.common.settings.settings_default import SETTINGS_DEFAULT
 
 
 # order shown in the command selector
