@@ -22,7 +22,7 @@
 set -e
 
 # ---------------------------------------------------------------------------
-# TVM + TIDL RC version pins — update these together on an RC bump.
+# TVM + TIDL version pins — update these together on an RC bump.
 # Checklist: tidlrunner/docs/am62d_rc_migration.md.
 # ---------------------------------------------------------------------------
 # AM62D TVM wheel (x86, cp310): URL or local path. The 12.2 RC wheel
@@ -76,6 +76,7 @@ fi
 
 # C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. URL pattern mirrors the
 # wheel's ti_example/setup_deps.sh; version pinned at the top of this script.
+# TODO: finalize C7X_CGT_URL
 _CGT_NAME="ti-cgt-c7000_${_CGT_VER}"
 _CGT_FILE="ti_cgt_c7000_${_CGT_VER}_linux-x64_installer.bin"
 C7X_CGT_URL="${C7X_CGT_URL:-https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/${_CGT_VER}/${_CGT_FILE}}"

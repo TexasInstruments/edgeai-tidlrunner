@@ -26,15 +26,7 @@
 # from-source numpy build — no cp314 wheel exists for numpy 1.x, and Python on
 # this board is 3.14).
 #
-# Optional: AM62D_TVM_WHEEL_EVM=<cp314 aarch64 wheel> installs the TVM runtime
-# from the same RC as the x86 wheel used to compile, shadowing the SDK image's
-# system TVM (/usr/lib/libtvm.so). The on-board runtime, the C7x firmware and
-# the compiled deploy_lib.so.evm must all come from one RC, otherwise model
-# load fails on the DSP (e.g. `c7x_client_dyn_load_mem failed: -9`).
-#
-#   AM62D_TVM_WHEEL_EVM=/path/to/ti_tvm_am62x-<ver>-cp314-cp314-linux_aarch64.whl \
-#       ./devices/setup_runner_evm_am62d.sh
-#
+
 # Full background: tidlrunner/docs/setup_am62d.md, section "Running on the
 # AM62D EVM target".
 
@@ -56,23 +48,7 @@ pip3 install -e "$_REPO_ROOT/tidlrunner" --no-deps --verbose
 echo "INFO: installing AM62D on-device runtime deps ..."
 pip3 install --verbose -r "$_REPO_ROOT/devices/requirements_evm_am62d.txt"
 
-if [ -n "${AM62D_TVM_WHEEL_EVM:-}" ]; then
-    # The distribution name changed across RCs (12.1: `tvm`, 12.2: `ti_tvm_am62x`);
-    # remove whichever is installed in the venv. The SDK image's system TVM
-    # lives outside the venv and is left alone.
-    for _dist in tvm ti_tvm_am62x; do
-        if pip3 show "$_dist" 2>/dev/null | grep -q "^Location: $VENV_DIR"; then
-            echo "INFO: uninstalling previous TVM distribution '$_dist' from the venv ..."
-            pip3 uninstall -y "$_dist"
-        fi
-    done
-    echo "INFO: installing EVM TVM wheel: $AM62D_TVM_WHEEL_EVM"
-    # --no-deps: numpy/scipy etc. already come from the system site-packages.
-    pip3 install --no-deps "$AM62D_TVM_WHEEL_EVM"
-fi
-
 # Report which TVM runtime Python will load, so a stale system TVM is easy to spot.
 python3 -c "import tvm; from tvm._ffi import libinfo; print('INFO: tvm package :', tvm.__file__); print('INFO: libtvm used :', libinfo.find_lib_path()[0])"
 
 echo "INFO: completed AM62D EVM setup."
-echo "INFO: also check the C7x firmware is from the same RC (tidlrunner/docs/setup_am62d.md)."

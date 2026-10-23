@@ -1,4 +1,4 @@
-# Set up the AM62D TVM + TIDL RC toolchain env for tidlrunner-cli.
+# Set up the AM62D TVM + TIDL toolchain env for tidlrunner-cli.
 #
 # SOURCE this file (don't execute it) — the vars must be live in your shell BEFORE
 # Python starts, because TVM dlopen's libvx_tidl_rt.so from LD_LIBRARY_PATH.
@@ -10,7 +10,7 @@
 # TIDL tools variant: the 12.2+ wheels bundle a CPU and a GPU (CUDA) build under
 # x86_tidl_tools/AM62D/{cpu,gpu}. AM62D_TIDL_TOOLS=cpu (default) or gpu picks one;
 # the GPU build speeds up calibration and host-emulation inference and needs an
-# NVIDIA driver (libcuda.so.1). Older wheels with a flat AM62D/ dir still work.
+# NVIDIA driver (libcuda.so.1).
 #
 # ARM64_GCC_PATH / CGT7X_ROOT resolve to the toolchains inside this repo's
 # tools/tidl_tools_package/bin/ (downloaded by devices/setup_am62d.sh).
@@ -21,7 +21,7 @@
 # Full setup: tidlrunner/docs/setup_am62d.md.
 # Usage:
 #   pyenv activate tidlrunner-am62d
-#   source devices/am62d_env.sh              # or: AM62D_TIDL_TOOLS=gpu source devices/am62d_env.sh
+#   source devices/am62d_env.sh   # or: AM62D_TIDL_TOOLS=gpu source devices/am62d_env.sh
 #   CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
 #   tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 #   tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
@@ -52,10 +52,6 @@ esac
 _TIDL_BASE="$_TVM_DIR/3rdparty/x86_tidl_tools/AM62D"
 if [ -d "$_TIDL_BASE/$_TIDL_VARIANT" ]; then
     export TIDL_TOOLS_PATH="$_TIDL_BASE/$_TIDL_VARIANT"
-elif [ -f "$_TIDL_BASE/tidl_model_import_relay.so" ]; then
-    # Pre-12.2 wheel: one flat tools dir, no cpu/gpu split.
-    echo "WARNING: $_TIDL_BASE has no cpu/gpu split (older wheel); using it as-is."
-    export TIDL_TOOLS_PATH="$_TIDL_BASE"
 else
     echo "Error: bundled TIDL tools not found at $_TIDL_BASE/$_TIDL_VARIANT"
     echo "       (is the AM62D TVM wheel installed?)"
