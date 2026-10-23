@@ -98,6 +98,19 @@ AM62D_TVM_WHEEL_EVM=/path/to/ti_tvm_am62x-3.0.4-cp314-cp314-linux_aarch64.whl ./
 
 With `AM62D_TVM_WHEEL_EVM` set, the script uninstalls any `tvm` / `ti_tvm_am62x` already in the venv and installs the wheel with `--no-deps`. Either way it ends by printing `INFO: libtvm used : ...`. If that path is `/usr/lib/libtvm.so`, inference uses the SDK image's TVM, which only works if the image comes from the same RC as the x86 wheel.
 
+### Run inference on the EVM
+
+The setup script activates the venv only inside its own process. In every new EVM shell (SSH login, new tmux pane), activate it before running `tidlrunner-cli`. Otherwise `tidlrunner-cli` is not found, or `python3` loads the SDK image's TVM instead of the venv's wheel:
+
+```bash
+source ~/venv/tidlrunner/bin/activate    # or $TIDLRUNNER_EVM_VENV/bin/activate if you overrode the path
+cd /opt/edgeai-tidlrunner
+CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
+tidlrunner-cli infer --config_path "$CFG" --target_device AM62D --num_frames 3
+```
+
+`devices/am62d_env.sh` is for the x86 host (compile and host emulation) and is not needed on the EVM. The compiled `artifacts/` (with `deploy_lib.so.evm`) must already be on the EVM, which holds when `/opt/edgeai-tidlrunner` is NFS-mapped from the host.
+
 ### Matching runtime and firmware
 
 EVM inference needs three pieces from the **same** TVM + TIDL RC:
@@ -119,7 +132,7 @@ TVMError: TVM AM62D: c7x_client_dyn_load_mem failed: -9
 
 `-9` is `C7X_STATUS_ERR_LOAD`: the firmware could not load the deploy module (for example a symbol the module needs is not exported by the firmware) or the module's init failed. For example, 12.2 deploy modules import `appReadBinFromFile` and `appWriteBinToFile`, which 12.1 firmware does not export.
 
-Check on the EVM:
+Check on the EVM (venv activated, see above):
 
 ```bash
 # which TVM runtime Python loads (expect the venv's wheel, not /usr/lib)

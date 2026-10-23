@@ -124,6 +124,8 @@ data/configs/samples/models/audio/
 
 All commands are run from the repo root (`edgeai-tidlrunner/`) with the AM62D env sourced (`source devices/am62d_env.sh`; see Prerequisites). Each config sets `target_device: AM62D`, but pass `--target_device AM62D` on the command line too; the CLI default (AM62A) otherwise picks the wrong TIDL environment.
 
+To run `infer` on the AM62D EVM instead of host emulation, activate the EVM venv first (`source ~/venv/tidlrunner/bin/activate`) in each new EVM shell; `am62d_env.sh` is not used there. See [Run inference on the EVM](setup_am62d.md#run-inference-on-the-evm).
+
 ### VGGish11 — Sound Classification
 
 ```bash
