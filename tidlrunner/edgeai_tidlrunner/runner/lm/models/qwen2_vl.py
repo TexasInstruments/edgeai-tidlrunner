@@ -67,7 +67,8 @@ def _compute_safe_max_pixels(
     if max_vision_patches is None:
         return user_max_pixels
 
-    cfg_path = model_dir / "preprocessor_config.json"
+    proc_dir = _find_processor_dir(model_dir)
+    cfg_path = proc_dir / "preprocessor_config.json"
     patch_size = 16
     if cfg_path.exists():
         try:
@@ -124,8 +125,9 @@ class QwenVLProcessor:
             ) from exc
 
         self._model_dir = Path(model_dir)
+        proc_dir = _find_processor_dir(self._model_dir)
         effective_max = _compute_safe_max_pixels(
-            self._model_dir, max_pixels, max_vision_patches
+            proc_dir, max_pixels, max_vision_patches
         )
 
         kwargs: dict = {}
@@ -134,7 +136,7 @@ class QwenVLProcessor:
         if effective_max is not None:
             kwargs["max_pixels"] = effective_max
 
-        self._proc = _HFProcessor.from_pretrained(str(self._model_dir), **kwargs)
+        self._proc = _HFProcessor.from_pretrained(str(proc_dir), **kwargs)
 
         size   = getattr(self._proc, "size", {})
         min_px = getattr(size, "shortest_edge", None) or kwargs.get("min_pixels", "default")
@@ -159,6 +161,24 @@ class QwenVLProcessor:
         }
 
 
+def _find_processor_dir(model_dir: Path) -> Path:
+    """
+    Find the directory containing the image processor config.
+
+    For split-layout models the processor config (preprocessor_config.json /
+    processor_config.json) may live in a sub-directory (e.g. visual/) rather
+    than at the model root.
+    """
+    model_dir = Path(model_dir)
+    for name in ("preprocessor_config.json", "processor_config.json"):
+        if (model_dir / name).exists():
+            return model_dir
+        for sub in sorted(model_dir.iterdir()):
+            if sub.is_dir() and (sub / name).exists():
+                return sub
+    return model_dir
+
+
 def preprocess_image(image: Image.Image, model_dir: Path) -> dict:
     """
     Preprocess one image for the Qwen-VL vision encoder using HF Qwen2VLImageProcessor.
@@ -170,7 +190,8 @@ def preprocess_image(image: Image.Image, model_dir: Path) -> dict:
         image_grid_thw : int32   [1, 3]
     """
     from transformers import Qwen2VLImageProcessor as _HFProc
-    proc = _HFProc.from_pretrained(str(Path(model_dir)))
+    proc_dir = _find_processor_dir(model_dir)
+    proc = _HFProc.from_pretrained(str(proc_dir))
     out  = proc(images=[image], return_tensors="np")
     return {
         "pixel_values":   np.asarray(out["pixel_values"],   dtype=np.float32),

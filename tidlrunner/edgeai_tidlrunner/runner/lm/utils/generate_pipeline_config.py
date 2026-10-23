@@ -30,7 +30,6 @@ Usage:
 """
 
 import json
-import re
 import argparse
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -51,7 +50,7 @@ DECODER_CANDIDATES = [
     "decoder.onnx",
 ]
 VISION_CANDIDATES = ["vision_encoder.onnx", "vision_model.onnx", "vision.onnx"]
-EMBED_ONNX_CANDIDATES = ["embed_tokens.onnx", "embedding.onnx"]
+EMBED_ONNX_CANDIDATES = ["embed_tokens.onnx", "embedding.onnx", "model.onnx"]
 EMBED_ST_CANDIDATES   = ["embedding.safetensors"]
 
 # model_type → central store filename (must match PipelineConfigResolver._MODEL_TYPE_MAP)
@@ -70,7 +69,7 @@ MODEL_TYPE_TO_FILENAME: Dict[str, str] = {
 PREPROCESSOR_MAP: Dict[str, str] = {
     "smolvlm":        "smolvlm",
     "qwen2_vl":       "qwen2_vl",
-    "qwen3_vl":       "qwen2_vl",
+    "qwen3_vl":       "qwen3_vl",
     "qwen3_vl_text":  "qwen2_vl",   # EdgeLLM model name
 }
 
@@ -114,17 +113,18 @@ def _find_file(probe: Path, candidates) -> Optional[str]:
 # Layout + model-type detection
 # ---------------------------------------------------------------------------
 
-def detect_layout(base_dir: Path) -> Tuple[Optional[str], Optional[str]]:
+def detect_layout(base_dir: Path) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """
-    Returns (llm_subdir, visual_subdir) relative to base_dir.
-    Both are None for flat layout.
+    Returns (llm_subdir, visual_subdir, embedding_subdir) relative to base_dir.
+    All are None for flat layout.
     """
     if (base_dir / "llm").is_dir():
         llm = "llm"
         visual = "visual" if (base_dir / "visual").is_dir() else None
-        print(f"  [Layout] split — llm={llm}  visual={visual}")
-        return llm, visual
-    return None, None
+        embedding = "embedding" if (base_dir / "embedding").is_dir() else None
+        print(f"  [Layout] split — llm={llm}  visual={visual}  embedding={embedding}")
+        return llm, visual, embedding
+    return None, None, None
 
 
 def detect_model_type(base_dir: Path, llm_probe: Path) -> Tuple[str, bool]:
@@ -155,6 +155,15 @@ def detect_model_type(base_dir: Path, llm_probe: Path) -> Tuple[str, bool]:
         print(f"  [ModelType] from config.json → {model_type}")
         return model_type, is_edgellm
 
+    # For split layouts (llm/ + visual/), the HF config.json may live in the
+    # llm subdirectory rather than at the model root.
+    if llm_probe != base_dir:
+        hf_cfg = _load_json(llm_probe / "config.json")
+        if hf_cfg and hf_cfg.get("model_type"):
+            model_type = hf_cfg["model_type"]
+            print(f"  [ModelType] from llm/config.json → {model_type}")
+            return model_type, is_edgellm
+
     # 3. genai_config.json fallback
     for search_dir in (base_dir, llm_probe):
         genai = _load_json(search_dir / "genai_config.json")
@@ -176,10 +185,12 @@ def build_pipeline_config(
     model_path: Path,
     llm_dir: Optional[str] = None,
     visual_dir: Optional[str] = None,
+    embedding_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
     base_dir     = model_path.resolve()
     llm_probe    = base_dir / llm_dir    if llm_dir    else base_dir
     visual_probe = base_dir / visual_dir if visual_dir else base_dir
+    embed_probe  = base_dir / embedding_dir if embedding_dir else base_dir
 
     model_type, is_edgellm = detect_model_type(base_dir, llm_probe)
     model_type_lower = model_type.lower()
@@ -212,23 +223,25 @@ def build_pipeline_config(
         task = "vlm"
 
     # embed_tokens — ONNX preferred, safetensors fallback (EdgeLLM)
-    _llm_var = "llm" if llm_dir else None
-    et_file = _find_file(llm_probe, EMBED_ONNX_CANDIDATES)
+    # mobius-exported VLMs store the embedding model in a separate `embedding/`
+    # directory rather than under llm/.
+    _embed_var = "embedding" if embedding_dir else None
+    et_file = _find_file(embed_probe, EMBED_ONNX_CANDIDATES)
     if et_file:
-        et_comp: Dict[str, Any] = {"file": _file_field(_llm_var, et_file)}
-        if _has_external_data(llm_probe, et_file):
+        et_comp: Dict[str, Any] = {"file": _file_field(_embed_var, et_file)}
+        if _has_external_data(embed_probe, et_file):
             et_comp["external_data"] = True
         components["embed_tokens"] = et_comp
     else:
-        st_file = _find_file(llm_probe, EMBED_ST_CANDIDATES)
+        st_file = _find_file(embed_probe, EMBED_ST_CANDIDATES)
         if st_file:
-            et_comp = {"file": _file_field(_llm_var, st_file), "format": "safetensors"}
-            # EdgeLLM safetensors embeddings are fp16
+            et_comp = {"file": _file_field(_embed_var, st_file), "format": "safetensors"}
             if is_edgellm:
                 et_comp["dtype"] = "float16"
             components["embed_tokens"] = et_comp
 
     # Decoder
+    _llm_var = "llm" if llm_dir else None
     dec_file = _find_file(llm_probe, DECODER_CANDIDATES)
     if dec_file is None:
         dec_file = "decoder_model_merged.onnx"  # placeholder
@@ -281,12 +294,14 @@ def build_pipeline_config(
     cfg["model"] = {"task": task}
 
     # paths / tokenizer for split layout
-    if llm_dir or visual_dir:
+    if llm_dir or visual_dir or embedding_dir:
         paths: Dict[str, str] = {}
         if visual_dir:
             paths["visual"] = visual_dir
         if llm_dir:
             paths["llm"] = llm_dir
+        if embedding_dir:
+            paths["embedding"] = embedding_dir
         cfg["paths"] = paths
         if llm_dir:
             cfg["tokenizer"] = {"dir": "${llm}"}
@@ -334,9 +349,11 @@ Central store: {_CENTRAL_STORE}
     model_path = model_path.resolve()
 
     # Auto-detect layout and build config
-    llm_dir, visual_dir = detect_layout(model_path)
+    llm_dir, visual_dir, embedding_dir = detect_layout(model_path)
     print(f"\nGenerating pipeline config for: {model_path}")
-    cfg = build_pipeline_config(model_path, llm_dir=llm_dir, visual_dir=visual_dir)
+    cfg = build_pipeline_config(
+        model_path, llm_dir=llm_dir, visual_dir=visual_dir, embedding_dir=embedding_dir
+    )
 
     model_type = cfg["model"].get("_detected_type", "")
     if not model_type:

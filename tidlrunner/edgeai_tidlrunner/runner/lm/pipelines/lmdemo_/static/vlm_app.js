@@ -11,13 +11,6 @@ const state = {
     modelLoaded: false,        // Model loading status
     isGenerating: false,       // Generation in progress
     maxSelectedImages: 4,      // Maximum number of images that can be selected
-    currentSettings: {
-        max_tokens: 1024,
-        temperature: 0.6,
-        top_k: 50,
-        top_p: 0.95,
-        repetition_penalty: 1.1
-    }
 };
 
 // DOM Elements
@@ -49,19 +42,7 @@ function initializeElements() {
         modelSelect: document.getElementById('model-select'),
         loadModelBtn: document.getElementById('load-model-btn'),
         modelStatus: document.getElementById('model-status'),
-        
-        // Settings elements
-        maxTokens: document.getElementById('max-tokens'),
-        temperature: document.getElementById('temperature'),
-        topK: document.getElementById('top-k'),
-        topP: document.getElementById('top-p'),
-        repPenalty: document.getElementById('rep-penalty'),
-        maxTokensValue: document.getElementById('max-tokens-value'),
-        temperatureValue: document.getElementById('temperature-value'),
-        topKValue: document.getElementById('top-k-value'),
-        topPValue: document.getElementById('top-p-value'),
-        repPenaltyValue: document.getElementById('rep-penalty-value'),
-        
+
         // Status
         status: document.getElementById('status-text')
     };
@@ -93,8 +74,7 @@ async function init() {
         
         setupEventListeners();
         setupDragAndDrop();
-        updateSettingsDisplay();
-        
+
         // Non-blocking network calls
         await Promise.allSettled([
             checkHealth(),
@@ -132,28 +112,6 @@ function setupEventListeners() {
     // Image
     elements.clearSelectionBtn.addEventListener('click', clearSelectedImages);
     elements.fileInput.addEventListener('change', handleFileSelect);
-    
-    // Settings
-    elements.maxTokens.addEventListener('input', (e) => {
-        state.currentSettings.max_tokens = parseInt(e.target.value);
-        elements.maxTokensValue.textContent = e.target.value;
-    });
-    elements.temperature.addEventListener('input', (e) => {
-        state.currentSettings.temperature = parseFloat(e.target.value);
-        elements.temperatureValue.textContent = e.target.value;
-    });
-    elements.topK.addEventListener('input', (e) => {
-        state.currentSettings.top_k = parseInt(e.target.value);
-        elements.topKValue.textContent = e.target.value;
-    });
-    elements.topP.addEventListener('input', (e) => {
-        state.currentSettings.top_p = parseFloat(e.target.value);
-        elements.topPValue.textContent = e.target.value;
-    });
-    elements.repPenalty.addEventListener('input', (e) => {
-        state.currentSettings.repetition_penalty = parseFloat(e.target.value);
-        elements.repPenaltyValue.textContent = e.target.value;
-    });
 }
 
 function setupDragAndDrop() {
@@ -610,8 +568,7 @@ async function handleSend() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 message: message,
-                image_ids: imageIds,
-                ...state.currentSettings
+                image_ids: imageIds
             })
         });
         
@@ -899,23 +856,6 @@ function updateSendButton(isGenerating) {
         elements.sendText.textContent = 'Send';
         elements.sendIcon.textContent = '📤';
     }
-}
-
-function updateSettingsDisplay() {
-    elements.maxTokens.value = state.currentSettings.max_tokens;
-    elements.maxTokensValue.textContent = state.currentSettings.max_tokens;
-    
-    elements.temperature.value = state.currentSettings.temperature;
-    elements.temperatureValue.textContent = state.currentSettings.temperature;
-    
-    elements.topK.value = state.currentSettings.top_k;
-    elements.topKValue.textContent = state.currentSettings.top_k;
-    
-    elements.topP.value = state.currentSettings.top_p;
-    elements.topPValue.textContent = state.currentSettings.top_p;
-    
-    elements.repPenalty.value = state.currentSettings.repetition_penalty;
-    elements.repPenaltyValue.textContent = state.currentSettings.repetition_penalty;
 }
 
 function scrollToBottom() {

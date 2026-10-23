@@ -310,15 +310,19 @@ class UnifiedInference:
         input_ids, image_features, proc_out = self._preprocess(prompt, image_path, has_image)
 
         # ── Step 2: embed tokens (if the model has a separate embed_tokens component)
-        text_embeds = self._embed(input_ids)
+        # Returns (inputs_embeds, per_layer_inputs) for mobius models, or
+        # (text_embeds, None) for standard models.
+        text_embeds, per_layer_inputs = self._embed(input_ids, image_features)
 
         # ── Step 3: merge image features into text embeddings (VLM) ──────────
         combined = self._merge(input_ids, text_embeds, image_features)
 
         # ── Step 4: autoregressive generation loop ───────────────────────────
         # proc_out carries image_grid_thw needed for accurate M-RoPE position IDs
-        generated = self._generation_loop(input_ids, combined, max_tokens, prompt, image_path,
-                                           proc_out=proc_out)
+        generated = self._generation_loop(
+            input_ids, combined, max_tokens, prompt, image_path,
+            proc_out=proc_out, per_layer_inputs=per_layer_inputs,
+        )
 
         return self.tokenizer.decode(generated, skip_special_tokens=True)
 
@@ -363,7 +367,7 @@ class UnifiedInference:
             else:
                 input_ids = self.tokenizer(formatted_text, return_tensors="np")["input_ids"].astype(np.int64)
 
-            image_features = self._run_vision_encoder(ve_feed)
+            image_features = self._run_vision_encoder(ve_feed, image)
         else:
             formatted_text = self.formatter.format(prompt, has_image=False)
             input_ids = self.tokenizer(formatted_text, return_tensors="np")["input_ids"].astype(np.int64)
@@ -372,12 +376,80 @@ class UnifiedInference:
             print(f"  [Tokenizer] input_ids shape: {input_ids.shape}")
         return input_ids, image_features, proc_out
 
-    def _embed(self, input_ids: np.ndarray) -> Optional[np.ndarray]:
-        """Run embed_tokens if available. Returns text_embeds or None."""
+    def _embed(
+        self,
+        input_ids: np.ndarray,
+        image_features: Optional[np.ndarray] = None,
+    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """Run embed_tokens if available.
+
+        Returns (embeds, per_layer_inputs).
+
+        Delegates to the generic _run_embed which handles mobius, standard,
+        safetensors weights, and the no-embed case uniformly.
+        """
+        return self._run_embed(input_ids, image_features)
+
+    def _run_embed(
+        self,
+        input_ids: np.ndarray,
+        image_features: Optional[np.ndarray] = None,
+    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """Run the embed_tokens component generically for any model type.
+
+        Handles mobius (prefix_ids/image_features/suffix_ids), standard (input_ids),
+        safetensors weights, and the no-embed case.
+
+        Returns (embeds, per_layer_inputs).
+        """
         has_embed = "embed_tokens" in self.sessions or self._embed_weight is not None
-        if not (self._uses_embeds or has_embed) or not has_embed:
-            return None
-        return self._run_embed_tokens(input_ids)
+        if not has_embed:
+            return None, None
+
+        embed_session = self.sessions.get("embed_tokens")
+        if embed_session is None:
+            # Safetensors-only embedding weight
+            if self._embed_weight is not None:
+                return self._embed_weight[input_ids], None
+            return None, None
+
+        input_names = {i.name for i in embed_session.get_inputs()}
+
+        if "prefix_ids" in input_names:
+            # Mobius-style session: (prefix_ids, image_features, suffix_ids)
+            if image_features is not None:
+                # Prefill: split input_ids around image_token_id
+                image_token_id = self.cfg.image_token_id
+                positions = np.where(input_ids[0] == image_token_id)[0]
+                if len(positions) == 0:
+                    # No image token — treat entire sequence as prefix
+                    prefix_ids = input_ids
+                    suffix_ids = np.empty((1, 0), dtype=np.int64)
+                else:
+                    first, last = int(positions[0]), int(positions[-1])
+                    prefix_ids = input_ids[:, :first]
+                    suffix_ids = input_ids[:, last + 1:]
+            else:
+                # Decode or text-only: input_ids as prefix, empty features/suffix
+                prefix_ids = input_ids
+                suffix_ids = np.empty((1, 0), dtype=np.int64)
+                empty_features = np.empty(
+                    (0, embed_session.get_inputs()[1].shape[1]), dtype=np.float32
+                )
+                image_features = empty_features
+
+            feeds = {
+                "prefix_ids": prefix_ids,
+                "image_features": image_features,
+                "suffix_ids": suffix_ids,
+            }
+            outputs = embed_session.run(None, feeds)
+            return outputs[0], outputs[1] if len(outputs) > 1 else None
+
+        # Standard session: (input_ids)
+        if self._embed_weight is not None:
+            return self._embed_weight[input_ids], None
+        return self.sessions["embed_tokens"].run(None, {"input_ids": input_ids})[0], None
 
     def _merge(
         self,
@@ -385,10 +457,22 @@ class UnifiedInference:
         text_embeds: Optional[np.ndarray],
         image_features: Optional[np.ndarray],
     ) -> Optional[np.ndarray]:
-        """Merge image features into text embeddings (VLM), or return text_embeds as-is."""
+        """Merge image features into text embeddings (VLM), or return text_embeds as-is.
+
+        If the embed_tokens component already merged image features internally
+        (mobius embedding model), text_embeds already contains the merged result
+        and we return it as-is.
+        """
         if text_embeds is None:
             return None
         if image_features is not None:
+            # Check if embed_tokens already did the merge (mobius model)
+            embed_session = self.sessions.get("embed_tokens")
+            if embed_session is not None:
+                input_names = {i.name for i in embed_session.get_inputs()}
+                if "prefix_ids" in input_names:
+                    # mobius: merge already done inside embed_tokens
+                    return text_embeds
             return self._merge_image_into_text(input_ids, text_embeds, image_features)
         return text_embeds
 
@@ -400,6 +484,7 @@ class UnifiedInference:
         prompt: str,
         image_path: Optional[str],
         proc_out: Optional[Dict] = None,
+        per_layer_inputs: Optional[np.ndarray] = None,
     ) -> List[int]:
         """Autoregressive decode loop. Returns list of generated token IDs.
 
@@ -426,6 +511,7 @@ class UnifiedInference:
                 is_embeds  = use_embeds and combined is not None
                 seq_len    = curr_input.shape[1]
                 attn_mask  = np.ones((1, seq_len), dtype=np.int64) if self._needs_attn_mask else None
+                curr_per_layer = per_layer_inputs
 
                 if not self._needs_pos_ids:
                     pos_ids = None
@@ -447,16 +533,20 @@ class UnifiedInference:
                 new_token_id = np.array([[generated[-1]]], dtype=np.int64)
                 if use_embeds and has_embed:
                     t0 = time.time()
-                    curr_input = self._run_embed_tokens(new_token_id)
+                    curr_input, curr_per_layer = self._run_embed(new_token_id)
                     total_embed_time += time.time() - t0
                     is_embeds = True
                 else:
                     curr_input, is_embeds = new_token_id, False
+                    curr_per_layer = None
                 past_len  = self.kv_manager.past_seq_len
                 attn_mask = np.ones((1, past_len + 1), dtype=np.int64) if self._needs_attn_mask else None
                 pos_ids   = self.pos_builder.for_decode_step(past_len) if self._needs_pos_ids else None
 
-            dec_inputs = self._build_decoder_inputs(curr_input, is_embeds, attn_mask, pos_ids, kv_cache)
+            dec_inputs = self._build_decoder_inputs(
+                curr_input, is_embeds, attn_mask, pos_ids, kv_cache,
+                per_layer_inputs=curr_per_layer,
+            )
             logits, all_outputs = self._run_decoder(dec_inputs)
 
             if "action_head" in self.sessions:
@@ -484,14 +574,18 @@ class UnifiedInference:
 
     # ------------------------------------------------------------------ component runners
 
-    def _run_vision_encoder(self, proc_out: Dict[str, Any]) -> np.ndarray:
+    ORT_DTYPE_MAP = {
+        "tensor(float)":   np.float32,
+        "tensor(float16)": np.float16,
+        "tensor(int64)":   np.int64,
+        "tensor(int32)":   np.int32,
+    }
+
+    def _run_vision_encoder(
+        self, proc_out: Dict[str, Any], pil_image: Optional["Image.Image"] = None
+    ) -> np.ndarray:
+        """Run the vision encoder ONNX session and return image features."""
         session = self.sessions["vision_encoder"]
-        _ort_dtype_map = {
-            "tensor(float)":   np.float32,
-            "tensor(float16)": np.float16,
-            "tensor(int64)":   np.int64,
-            "tensor(int32)":   np.int32,
-        }
         required_meta = {i.name: i for i in session.get_inputs()}
 
         if self.verbose:
@@ -499,39 +593,106 @@ class UnifiedInference:
             print(f"  [VisionEncoder] provided: {list(proc_out)}")
 
         vision_inputs: Dict[str, np.ndarray] = {}
-        for name, meta in required_meta.items():
-            if name in proc_out:
-                arr = np.asarray(proc_out[name].numpy() if hasattr(proc_out[name], "numpy") else proc_out[name])
-                expected = _ort_dtype_map.get(meta.type)
-                if expected is not None and arr.dtype != expected:
-                    arr = arr.astype(expected)
-                vision_inputs[name] = arr
+
+        # Build 'input_image' from a PIL image when the ONNX model expects it
+        # (mobius-exported models use 'input_image' [1, 3, H, W], not
+        # patch-based 'pixel_values').
+        self._build_input_image_from_pil(required_meta, pil_image, vision_inputs)
+
+        # Map preprocessor output keys to ONNX input names.
+        self._map_processor_outputs(required_meta, proc_out, vision_inputs)
 
         # Auto-generate missing attention-mask from pixel_values shape (SmolVLM2)
-        pv = vision_inputs.get("pixel_values")
-        if pv is not None:
-            for name, meta in required_meta.items():
-                if name not in vision_inputs and "mask" in name.lower():
-                    if   pv.ndim == 5: mask = np.ones((pv.shape[0], pv.shape[1], pv.shape[3], pv.shape[4]), dtype=bool)
-                    elif pv.ndim == 4: mask = np.ones((pv.shape[0], pv.shape[2], pv.shape[3]), dtype=bool)
-                    else:              mask = np.ones(pv.shape[:2], dtype=bool)
-                    expected = _ort_dtype_map.get(meta.type)
-                    if expected is not None and expected != bool:
-                        mask = mask.astype(expected)
-                    vision_inputs[name] = mask
-                    if self.verbose:
-                        print(f"  [VisionEncoder] Auto-generated '{name}' {mask.shape} (all valid)")
-                elif name not in vision_inputs and self.verbose:
-                    print(f"  [VisionEncoder] WARNING: required input '{name}' not in processor output")
+        self._auto_generate_attention_mask(required_meta, vision_inputs)
 
         t0 = time.time()
         raw_outputs = session.run(None, vision_inputs)
         image_features = raw_outputs[0]
         if self.verbose:
             print(f"  [VisionEncoder] time={time.time()-t0:.3f}s  shape={image_features.shape}")
-        if image_features.ndim == 2:
-            image_features = image_features[np.newaxis, ...]
         return image_features
+
+    def _build_input_image_from_pil(
+        self,
+        required_meta: Dict[str, Any],
+        pil_image: Optional["Image.Image"],
+        vision_inputs: Dict[str, np.ndarray],
+    ) -> None:
+        """Build a full-resized 'input_image' tensor from a PIL image."""
+        if "input_image" not in required_meta or pil_image is None:
+            return
+        input_meta = required_meta["input_image"]
+        shape = [d if isinstance(d, int) else 640 for d in input_meta.shape]
+        if len(shape) == 4:
+            _, _, h, w = shape
+        elif len(shape) == 3:
+            _, h, w = shape
+        else:
+            h, w = 640, 640
+        img = pil_image.convert("RGB").resize((w, h), Image.BICUBIC)
+        arr = (np.asarray(img, dtype=np.float32) / 255.0 - 0.5) / 0.5
+        arr = np.transpose(arr, (2, 0, 1))  # HWC -> CHW
+        arr = np.expand_dims(arr, axis=0)  # -> [1, 3, H, W]
+        expected = self.ORT_DTYPE_MAP.get(input_meta.type)
+        if expected is not None and arr.dtype != expected:
+            arr = arr.astype(expected)
+        vision_inputs["input_image"] = arr
+        if self.verbose:
+            print(f"  [VisionEncoder] built 'input_image' from PIL image {arr.shape}")
+
+    def _map_processor_outputs(
+        self,
+        required_meta: Dict[str, Any],
+        proc_out: Dict[str, Any],
+        vision_inputs: Dict[str, np.ndarray],
+    ) -> None:
+        """Map preprocessor output keys to ONNX input names and dtypes."""
+        pv_key = "pixel_values" if "pixel_values" in proc_out else None
+        for name, meta in required_meta.items():
+            if name in vision_inputs:
+                continue  # already filled (e.g. input_image from PIL)
+            if name in proc_out:
+                source = proc_out[name]
+            elif pv_key is not None and name != pv_key:
+                # Map pixel_values -> the ONNX input's expected name (e.g. 'input_image')
+                source = proc_out[pv_key]
+            else:
+                continue
+            arr = np.asarray(source.numpy() if hasattr(source, "numpy") else source)
+            expected = self.ORT_DTYPE_MAP.get(meta.type)
+            if expected is not None and arr.dtype != expected:
+                arr = arr.astype(expected)
+            vision_inputs[name] = arr
+
+    def _auto_generate_attention_mask(
+        self,
+        required_meta: Dict[str, Any],
+        vision_inputs: Dict[str, np.ndarray],
+    ) -> None:
+        """Auto-generate a missing attention-mask from pixel_values shape (SmolVLM2)."""
+        pv = vision_inputs.get("pixel_values")
+        if pv is None:
+            return
+        for name, meta in required_meta.items():
+            if name in vision_inputs or "mask" not in name.lower():
+                continue
+            if pv.ndim == 5:
+                mask = np.ones((pv.shape[0], pv.shape[1], pv.shape[3], pv.shape[4]), dtype=bool)
+            elif pv.ndim == 4:
+                mask = np.ones((pv.shape[0], pv.shape[2], pv.shape[3]), dtype=bool)
+            else:
+                mask = np.ones(pv.shape[:2], dtype=bool)
+            expected = self.ORT_DTYPE_MAP.get(meta.type)
+            if expected is not None and expected != bool:
+                mask = mask.astype(expected)
+            vision_inputs[name] = mask
+            if self.verbose:
+                print(f"  [VisionEncoder] Auto-generated '{name}' {mask.shape} (all valid)")
+        # Warn about any remaining required inputs that weren't filled.
+        if self.verbose:
+            for name in required_meta:
+                if name not in vision_inputs:
+                    print(f"  [VisionEncoder] WARNING: required input '{name}' not in processor output")
 
     def _run_embed_tokens(self, input_ids: np.ndarray) -> np.ndarray:
         if self._embed_weight is not None:
@@ -570,6 +731,7 @@ class UnifiedInference:
         attention_mask: Optional[np.ndarray],
         position_ids: Optional[np.ndarray],
         kv_cache: Dict[str, np.ndarray],
+        per_layer_inputs: Optional[np.ndarray] = None,
     ) -> Dict[str, np.ndarray]:
         inputs: Dict[str, np.ndarray] = {}
 
@@ -577,6 +739,9 @@ class UnifiedInference:
             inputs["inputs_embeds"] = embeds_or_ids
         elif not is_embeds and self._uses_input_ids:
             inputs["input_ids"] = embeds_or_ids
+
+        if per_layer_inputs is not None and "per_layer_inputs" in self._decoder_input_names:
+            inputs["per_layer_inputs"] = per_layer_inputs
 
         if self._needs_attn_mask and attention_mask is not None:
             inputs["attention_mask"] = attention_mask

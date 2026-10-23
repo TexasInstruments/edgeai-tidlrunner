@@ -291,10 +291,14 @@ class ModelZooConfig:
         # eos_token_id
         if not model.get("eos_token_id"):
             for d in search_dirs:
-                genai = _load(d / "genai_config.json")
-                eos = genai.get("model", {}).get("eos_token_id")
+                hf_cfg = _load(d / "config.json")
+                eos = hf_cfg.get("eos_token_id")
+                # Some models (e.g. Qwen3-VL) store eos_token_id under text_config
                 if eos is None:
-                    eos = _load(d / "config.json").get("eos_token_id")
+                    eos = hf_cfg.get("text_config", {}).get("eos_token_id")
+                if eos is None:
+                    genai = _load(d / "genai_config.json")
+                    eos = genai.get("model", {}).get("eos_token_id")
                 if eos is not None:
                     model["eos_token_id"] = eos if isinstance(eos, list) else [eos]
                     break

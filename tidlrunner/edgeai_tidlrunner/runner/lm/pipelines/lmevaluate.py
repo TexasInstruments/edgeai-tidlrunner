@@ -32,6 +32,7 @@ import sys
 import json
 import datetime
 import traceback
+import yaml
 from pathlib import Path
 
 from ..settings.settings_default import SETTINGS_DEFAULT, COPY_SETTINGS_DEFAULT
@@ -94,6 +95,21 @@ class LMEvaluate(CompileModelBase):
       3. pipeline_config.json in the model directory
       4. Auto-generated from the model's ONNX file structure
 
+    Result layout (per model)::
+
+        work_dirs/evaluate/{task_type}/                    # {task_type} -> llm/ or vlm/
+          {model_run_dir}/                                 # stable per-model dir (no task suffix)
+            result.yaml                                    # aggregate: latest non-empty run, metrics only
+            run_config.yaml                                # aggregate: latest non-empty run, full settings
+            runs/
+              run_20261022_153000/                         # one dir per non-empty invocation
+                result.yaml                                # per-run flattened metrics (all tasks)
+                run_config.yaml                            # per-run full settings (incl. result section)
+                results_lm_eval.json                       # raw lm_eval output  (LLM)
+                results_lmms_eval.json                     # raw lmms_eval output (VLM)
+
+    Empty runs (no metrics produced) are not saved.
+
     LLM YAML config example::
 
         task_type: llm
@@ -117,11 +133,21 @@ class LMEvaluate(CompileModelBase):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._lm_skip = False
+        self.run_config_yaml = None
 
     def _prepare(self):
         if self.kwargs.get('common.task_type') not in _LM_TASK_TYPES:
             self._lm_skip = True
             return
+
+        task_type = self.kwargs.get('common.task_type')
+
+        # CommonPipelineBase does not substitute {task_type}; resolve it here so
+        # work_path / run_dir templates like ./work_dirs/.../{task_type}/... resolve
+        # to llm/ or vlm/ on disk instead of a literal "{task_type}" directory.
+        if self.work_path:
+            self.work_path = self.work_path.replace('{task_type}', task_type)
+        self.run_dir = self.run_dir.replace('{task_type}', task_type)
 
         common_kwargs = self.settings[self.common_prefix]
         if common_kwargs.get('incremental') and os.path.exists(
@@ -133,6 +159,7 @@ class LMEvaluate(CompileModelBase):
 
         os.makedirs(self.run_dir, exist_ok=True)
         self.result_yaml = os.path.join(self.run_dir, 'result.yaml')
+        self.run_config_yaml = os.path.join(self.run_dir, 'run_config.yaml')
 
     def _run(self):
         if self._lm_skip:
@@ -165,19 +192,6 @@ class LMEvaluate(CompileModelBase):
         tasks_str       = common_kwargs.get('lm_tasks', 'mmlu')
         task_list       = [t.strip() for t in tasks_str.split(',') if t.strip()]
 
-        # Append _{tasks_name} to run_dir so results are saved in a
-        # directory that reflects the evaluated task(s), e.g.
-        #   work_dirs/evaluate/llm/llm-487b9104_x_mobius_gemma-2-2b_llm_mmlu
-        tasks_name = '_'.join(task_list)
-        if tasks_name:
-            new_run_dir = f"{self.run_dir.rstrip(os.sep)}_{tasks_name}"
-            if new_run_dir != self.run_dir:
-                os.makedirs(os.path.dirname(new_run_dir), exist_ok=True)
-                if os.path.exists(self.run_dir) and not os.path.exists(new_run_dir):
-                    os.rename(self.run_dir, new_run_dir)
-                os.makedirs(new_run_dir, exist_ok=True)
-                self.run_dir = new_run_dir
-                self.result_yaml = os.path.join(self.run_dir, 'result.yaml')
         batch_size      = int(common_kwargs.get('lm_batch_size', 16))
         limit           = common_kwargs.get('lm_limit', None)
         num_fewshot     = common_kwargs.get('lm_num_fewshot', None)
@@ -190,7 +204,7 @@ class LMEvaluate(CompileModelBase):
 
         try:
             if task_type == TaskType.TASK_TYPE_VLM:
-                result = self._run_vlm(
+                raw_results = self._run_vlm(
                     pipeline_config_path=pipeline_config_path,
                     model_dir=str(model_dir),
                     task_list=task_list,
@@ -200,7 +214,7 @@ class LMEvaluate(CompileModelBase):
                     log_samples=log_samples,
                 )
             else:
-                result = self._run_llm(
+                raw_results = self._run_llm(
                     pipeline_config_path=pipeline_config_path,
                     model_dir=str(model_dir),
                     task_list=task_list,
@@ -218,15 +232,98 @@ class LMEvaluate(CompileModelBase):
             traceback.print_exc()
             return
 
-        if result:
-            self.settings['result'] = result
-            self._write_params(self.settings, self.result_yaml)
-            print(f'INFO: results written to {self.result_yaml}')
+        if not raw_results:
+            # Empty run — do not save anything.
+            print('INFO: LM evaluation produced no results — nothing to save.')
+            return
+
+        # ── Step 3: flatten metrics + save ──────────────────────────────────
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
+        result = {
+            'task_type': task_type,
+            'model': str(model_dir),
+            'tasks': ','.join(task_list),
+            'timestamp_utc': now_iso,
+            'run_dir': self.run_dir,
+        }
+        result.update(self._flatten_metrics(task_type, raw_results))
+
+        self.settings['result'] = result
+        self._save_results(result, raw_results, task_type)
+        print(f'INFO: results written to {self.result_yaml}')
         return result
+
+    # ── result saving ───────────────────────────────────────────────────────
+
+    def _flatten_metrics(self, task_type, raw_results) -> dict:
+        """Flatten the raw lm_eval / lmms_eval results into scalar metrics."""
+        flat = {}
+        for task_name, metrics in sorted(raw_results.get('results', {}).items()):
+            if task_type == TaskType.TASK_TYPE_VLM:
+                for k, v in metrics.items():
+                    if isinstance(v, (int, float)):
+                        flat[f'{task_name}_{k}'] = round(float(v), 6)
+            else:
+                acc = metrics.get('acc,none') or metrics.get('acc_norm,none') or metrics.get('acc')
+                if acc is not None:
+                    flat[f'{task_name}_acc'] = round(float(acc), 6)
+                    print(f'  {task_name:<50}  acc = {acc:.4f}')
+                for k, v in metrics.items():
+                    if k not in ('acc,none', 'acc_norm,none', 'alias') and isinstance(v, float):
+                        flat[f'{task_name}_{k.replace(",none", "")}'] = round(v, 6)
+        return flat
+
+    def _save_results(self, result, raw_results, task_type) -> None:
+        """Save a non-empty run.
+
+        Creates ``runs/run_<utc-datetime>/`` with the per-run files and
+        (re)writes the model-level aggregate files:
+
+          - ``result.yaml`` — only the flattened result metrics (the
+            ``result`` section).
+          - ``run_config.yaml`` — the full settings dict, including the
+            ``result`` section (i.e. everything that used to live in
+            result.yaml).
+
+        Empty runs are never saved.
+        """
+        runs_dir = os.path.join(self.run_dir, 'runs')
+        run_dt = datetime.datetime.utcnow().strftime('%Y%m%d_%H%M%S')
+        run_dt_dir = os.path.join(runs_dir, f'run_{run_dt}')
+        os.makedirs(run_dt_dir, exist_ok=True)
+
+        # Raw lm_eval / lmms_eval output for this run.
+        raw_name = 'results_lmms_eval.json' if task_type == TaskType.TASK_TYPE_VLM \
+            else 'results_lm_eval.json'
+        raw_path = os.path.join(run_dt_dir, raw_name)
+        with open(raw_path, 'w') as f:
+            json.dump(raw_results, f, indent=2, default=str)
+
+        # Per-run result.yaml (only the flattened metrics).
+        run_result_yaml = os.path.join(run_dt_dir, 'result.yaml')
+        self._write_yaml(result, run_result_yaml)
+
+        # Per-run run_config.yaml (full settings, including the result section).
+        run_config_yaml = os.path.join(run_dt_dir, 'run_config.yaml')
+        self._write_yaml(self.settings, run_config_yaml)
+
+        # Model-level aggregate result.yaml (latest non-empty run, metrics only).
+        self._write_yaml(result, self.result_yaml)
+
+        # Model-level aggregate run_config.yaml (latest non-empty run, full settings).
+        self._write_yaml(self.settings, self.run_config_yaml)
+
+        print(f'INFO: run saved to {run_dt_dir}')
+
+    def _write_yaml(self, data, filename) -> None:
+        with open(filename, 'w') as f:
+            yaml.dump(data, f, default_flow_style=False, sort_keys=False)
 
     # Override _write_params from CompileModelBase since LMEvaluate doesn't use
     # a traditional session (it uses UnifiedInference/OnnxLMEval instead)
     def _write_params(self, settings, filename, param_template=None, cleanup_paths=False):
+        # cleanup_paths is not applicable to LM evaluation (no session input/output
+        # details to clean up); kept for interface compatibility with the base class.
         # LMEvaluate doesn't create a session, so skip the session input/output details
         # Just call the grandparent's (CommonPipelineBase) version
         from edgeai_tidlrunner.runner.common.pipelines.common_.common_base import CommonPipelineBase
@@ -282,32 +379,7 @@ class LMEvaluate(CompileModelBase):
             log_samples=log_samples,
             confirm_run_unsafe_code=needs_code,
         )
-        if results is None:
-            return {}
-
-        # Save full results JSON
-        now_iso = datetime.datetime.utcnow().isoformat() + 'Z'
-        results_json = os.path.join(self.run_dir, 'results_lm_eval.json')
-        with open(results_json, 'w') as f:
-            json.dump(results, f, indent=2, default=str)
-
-        # Flatten accuracy metrics into result dict for result.yaml
-        result = {
-            'task_type': 'llm',
-            'model': model_dir,
-            'tasks': ','.join(task_list),
-            'num_fewshot': num_fewshot,
-            'timestamp_utc': now_iso,
-        }
-        for task_name, metrics in sorted(results.get('results', {}).items()):
-            acc = metrics.get('acc,none') or metrics.get('acc_norm,none') or metrics.get('acc')
-            if acc is not None:
-                result[f'{task_name}_acc'] = round(float(acc), 6)
-                print(f'  {task_name:<50}  acc = {acc:.4f}')
-            for k, v in metrics.items():
-                if k not in ('acc,none', 'acc_norm,none', 'alias') and isinstance(v, float):
-                    result[f'{task_name}_{k.replace(",none", "")}'] = round(v, 6)
-        return result
+        return results if results is not None else {}
 
     # ── VLM evaluation via lmms-eval ─────────────────────────────────────────
 
@@ -344,22 +416,4 @@ class LMEvaluate(CompileModelBase):
             limit=limit,
             log_samples=log_samples,
         )
-        if results is None:
-            return {}
-
-        now_iso = datetime.datetime.utcnow().isoformat() + 'Z'
-        results_json = os.path.join(self.run_dir, 'results_lmms_eval.json')
-        with open(results_json, 'w') as f:
-            json.dump(results, f, indent=2, default=str)
-
-        result = {
-            'task_type': 'vlm',
-            'model': model_dir,
-            'tasks': ','.join(task_list),
-            'timestamp_utc': now_iso,
-        }
-        for task_name, metrics in sorted(results.get('results', {}).items()):
-            for k, v in metrics.items():
-                if isinstance(v, (int, float)):
-                    result[f'{task_name}_{k}'] = round(float(v), 6)
-        return result
+        return results if results is not None else {}

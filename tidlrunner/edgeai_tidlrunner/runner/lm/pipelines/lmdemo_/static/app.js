@@ -5,26 +5,10 @@
 
 const state = {
     models: [],
-    presets: [],
     currentModel: null,
     modelLoaded: false,
     isGenerating: false,
-    currentSettings: {
-        max_tokens: 2048,
-        temperature: 0.3,
-        top_k: 30,
-        top_p: 0.95,
-        repetition_penalty: 1.1
-    },
     statsInterval: null
-};
-
-// Default preset values (same as initial state)
-const DEFAULT_PRESET = {
-    temperature: 0.3,
-    top_k: 30,
-    top_p: 0.95,
-    repetition_penalty: 1.1
 };
 
 // Elements will be initialized after DOM is ready
@@ -37,25 +21,14 @@ function initializeElements() {
         modelSelect: document.getElementById('model-select'),
         loadModelBtn: document.getElementById('load-model-btn'),
         modelStatus: document.getElementById('model-status'),
-        presetSelect: document.getElementById('preset-select'),
         userInput: document.getElementById('user-input'),
         sendBtn: document.getElementById('send-btn'),
         sendText: document.getElementById('send-text'),
         sendIcon: document.getElementById('send-icon'),
-        maxTokens: document.getElementById('max-tokens'),
-        temperature: document.getElementById('temperature'),
-        topK: document.getElementById('top-k'),
-        topP: document.getElementById('top-p'),
-        repPenalty: document.getElementById('rep-penalty'),
-        maxTokensValue: document.getElementById('max-tokens-value'),
-        temperatureValue: document.getElementById('temperature-value'),
-        topKValue: document.getElementById('top-k-value'),
-        topPValue: document.getElementById('top-p-value'),
-        repPenaltyValue: document.getElementById('rep-penalty-value'),
         status: document.getElementById('status-text'),
         stats: document.getElementById('stats')
     };
-    
+
     // Verify all critical elements exist
     const missing = [];
     const critical = ['chatContainer', 'modelSelect', 'loadModelBtn', 'userInput', 'sendBtn', 'status'];
@@ -64,12 +37,12 @@ function initializeElements() {
             missing.push(key);
         }
     }
-    
+
     if (missing.length > 0) {
         console.error('[ELEMENTS] ✗ Missing critical elements:', missing);
         return false;
     }
-    
+
     console.log('[ELEMENTS] ✓ All elements initialized successfully');
     return true;
 }
@@ -89,11 +62,6 @@ async function init() {
         console.log('[INIT] Step 2: Setting up event listeners...');
         setupEventListeners();
         console.log('[INIT] ✓ Event listeners setup complete');
-        
-        // Step 3: Update settings display (no network required)
-        console.log('[INIT] Step 3: Updating settings display...');
-        updateSettingsDisplay();
-        console.log('[INIT] ✓ Settings display updated');
         
         // Step 4: Health check (with timeout, non-blocking)
         console.log('[INIT] Step 4: Starting health check...');
@@ -152,37 +120,6 @@ function setupEventListeners() {
     
     elements.modelSelect.addEventListener('change', (e) => {
         elements.loadModelBtn.disabled = !e.target.value;
-    });
-    
-    elements.presetSelect.addEventListener('change', handlePresetChange);
-    
-    elements.maxTokens.addEventListener('input', (e) => {
-        state.currentSettings.max_tokens = parseInt(e.target.value);
-        elements.maxTokensValue.textContent = e.target.value;
-    });
-    
-    elements.temperature.addEventListener('input', (e) => {
-        state.currentSettings.temperature = parseFloat(e.target.value);
-        elements.temperatureValue.textContent = e.target.value;
-        checkCustomPreset();
-    });
-    
-    elements.topK.addEventListener('input', (e) => {
-        state.currentSettings.top_k = parseInt(e.target.value);
-        elements.topKValue.textContent = e.target.value;
-        checkCustomPreset();
-    });
-    
-    elements.topP.addEventListener('input', (e) => {
-        state.currentSettings.top_p = parseFloat(e.target.value);
-        elements.topPValue.textContent = e.target.value;
-        checkCustomPreset();
-    });
-    
-    elements.repPenalty.addEventListener('input', (e) => {
-        state.currentSettings.repetition_penalty = parseFloat(e.target.value);
-        elements.repPenaltyValue.textContent = e.target.value;
-        checkCustomPreset();
     });
 }
 
@@ -477,10 +414,9 @@ async function handleSend() {
 async function sendMessage(message) {
     const requestData = {
         message: message,
-        model: state.currentModel,
-        ...state.currentSettings
+        model: state.currentModel
     };
-    
+
     const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
@@ -575,71 +511,6 @@ function updateSendButton(isGenerating, mode = 'generating') {
 
 function scrollToBottom() {
     elements.chatContainer.scrollTop = elements.chatContainer.scrollHeight;
-}
-
-function handlePresetChange(e) {
-    const presetName = e.target.value;
-    
-    if (presetName === 'custom') return;
-    
-    const presets = {
-        'Default': DEFAULT_PRESET,
-        'Math/Code': { temperature: 0.1, top_k: 1, top_p: 0.95, repetition_penalty: 1.0 },
-        'Factual Q&A': { temperature: 0.3, top_k: 10, top_p: 0.9, repetition_penalty: 1.0 },
-        'General Chat': { temperature: 0.6, top_k: 40, top_p: 0.95, repetition_penalty: 1.1 },
-        'Explanations': { temperature: 0.5, top_k: 30, top_p: 0.9, repetition_penalty: 1.15 },
-        'Creative Writing': { temperature: 0.9, top_k: 80, top_p: 0.95, repetition_penalty: 1.3 }
-    };
-    
-    const params = presets[presetName];
-    if (params) {
-        state.currentSettings = {
-            max_tokens: state.currentSettings.max_tokens,
-            ...params
-        };
-        updateSettingsDisplay();
-    }
-}
-
-function updateSettingsDisplay() {
-    elements.temperature.value = state.currentSettings.temperature;
-    elements.temperatureValue.textContent = state.currentSettings.temperature;
-    
-    elements.topK.value = state.currentSettings.top_k;
-    elements.topKValue.textContent = state.currentSettings.top_k;
-    
-    elements.topP.value = state.currentSettings.top_p;
-    elements.topPValue.textContent = state.currentSettings.top_p;
-    
-    elements.repPenalty.value = state.currentSettings.repetition_penalty;
-    elements.repPenaltyValue.textContent = state.currentSettings.repetition_penalty;
-}
-
-function checkCustomPreset() {
-    const presets = {
-        'Default': DEFAULT_PRESET,
-        'Math/Code': { temperature: 0.1, top_k: 1, top_p: 0.95, repetition_penalty: 1.0 },
-        'Factual Q&A': { temperature: 0.3, top_k: 10, top_p: 0.9, repetition_penalty: 1.0 },
-        'General Chat': { temperature: 0.6, top_k: 40, top_p: 0.95, repetition_penalty: 1.1 },
-        'Explanations': { temperature: 0.5, top_k: 30, top_p: 0.9, repetition_penalty: 1.15 },
-        'Creative Writing': { temperature: 0.9, top_k: 80, top_p: 0.95, repetition_penalty: 1.3 }
-    };
-    
-    let matchFound = false;
-    for (const [name, params] of Object.entries(presets)) {
-        if (params.temperature === state.currentSettings.temperature &&
-            params.top_k === state.currentSettings.top_k &&
-            params.top_p === state.currentSettings.top_p &&
-            params.repetition_penalty === state.currentSettings.repetition_penalty) {
-            elements.presetSelect.value = name;
-            matchFound = true;
-            break;
-        }
-    }
-    
-    if (!matchFound) {
-        elements.presetSelect.value = 'custom';
-    }
 }
 
 function parseThinkingMode(text) {
