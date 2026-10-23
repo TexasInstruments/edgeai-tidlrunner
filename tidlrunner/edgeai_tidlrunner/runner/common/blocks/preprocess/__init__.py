@@ -27,8 +27,6 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-import warnings
-
 from ....common import utils
 from ....common.bases import transforms_base
 from ...settings import constants
@@ -36,10 +34,18 @@ from ...settings.constants import presets
 from .transforms import *
 from .audio_transforms import AudioLoadAndResample, VGGishMelSpectrogram, YAMNetMelSpectrogram, STFTTransform, GCRNSTFTTransform, GenericSTFTTransform, GenericMelSpectrogramTransform
 
+# bev_detection needs optional dependencies (matplotlib, pyquaternion, ...) that are not
+# installed on every target (e.g. EVM). Import quietly and report only when BEV is actually used.
+_bev_import_error = None
 try:
     from .bev_detection import *
 except ImportError as e:
-    warnings.warn(f'WARNING: bev_detection postprocessing could not be imported - {str(e)}')
+    _bev_import_error = e
+
+
+def _require_bev_detection():
+    if _bev_import_error is not None:
+        raise ImportError(f'BEV detection requires optional dependencies that are not installed - {_bev_import_error}') from _bev_import_error
 
 
 class PreProcessTransforms(transforms_base.TransformsCompose):
@@ -151,6 +157,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='petr_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=False),
@@ -176,6 +183,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
     def create_transform_bev_bevdet(cls, settings, imsize=256, resize=256, crop=224, data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='bevdet_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=False),
@@ -196,6 +204,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         queue_length=0, data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='bevformer_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, (0, 0, resize[1]+pad[2], resize[0]+pad[3])),
             ImageRead(backend=backend, bgr_to_rgb=True),
@@ -221,6 +230,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
     def create_transform_fcos3d(cls, settings, imsize=256, resize=256, pad=224, data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='fcos3d_model_preprocess', **kwargs):
+        _require_bev_detection()
 
         transforms_list = [
             BEVSensorsRead(imsize, resize, (0, 0, resize[1]+pad[2], resize[0]+pad[3]), load_type='mv_image_based'),
@@ -241,6 +251,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='fastbev_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=True),
@@ -267,6 +278,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='streampetr_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=True),
@@ -293,6 +305,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='far3d_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=False),
@@ -319,6 +332,7 @@ class PreProcessTransforms(transforms_base.TransformsCompose):
                         data_layout=presets.DataLayoutType.NCHW, reverse_channels=False,
                         backend='cv2', interpolation=cv2.INTER_AREA, resize_with_pad=False, pad_color=0,
                         name='sparse4d_model_preprocess', **kwargs):
+        _require_bev_detection()
         transforms_list = [
             BEVSensorsRead(imsize, resize, crop),
             ImageRead(backend=backend, bgr_to_rgb=True),

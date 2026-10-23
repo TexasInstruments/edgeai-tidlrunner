@@ -40,7 +40,6 @@ import cv2
 from munkres import Munkres
 from numpy.lib.stride_tricks import as_strided
 import math
-import warnings
 
 from ...settings.constants import presets
 from ....common import utils
@@ -49,8 +48,8 @@ from .keypoints import *
 
 try:
     from .bev_detection import *
-except ImportError as e:
-    warnings.warn(f'WARNING: bev_detection postprocessing could not be imported - {str(e)}')
+except ImportError:
+    pass  # optional dependencies missing - the BEV factories in __init__ report this when used
 
 ##############################################################################
 from ....common.utils.config_utils.postprocess_utils import *

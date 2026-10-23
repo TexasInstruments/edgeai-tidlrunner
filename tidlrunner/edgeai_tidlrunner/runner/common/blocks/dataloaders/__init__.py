@@ -32,9 +32,6 @@ import traceback
 from .random_data import random_dataloader
 from .image_list import image_list_dataloader, image_files_dataloader
 from .image_cls import image_classification_dataloader
-from .coco_det import coco_detection_dataloader
-from .coco_seg import coco_segmentation_dataloader
-from .coco_kpts import coco_keypoint_detection_dataloader
 from .ade20k import ade20k_segmentation_dataloader, ade20k32_segmentation_dataloader
 
 from .image_pix2pix import image_pix2pix_dataloader
@@ -45,17 +42,12 @@ from .imagenet import imagenet_dataloader
 from .imagenetv2 import imagenetv2c_dataloader
 from .cityscapes import cityscapes_segmentation_dataloader
 from .voc_seg import voc_segmentation_dataloader
-from .widerface_det import widerface_detection_dataloader
 from .nyudepthv2 import nyudepthv2_dataloader
 from .robokit_seg import robokit_segmentation_dataloader
 from .robokit_visloc import robokit_visloc_dataloader
-from .tiscapes_seg import tiscapes_segmentation_dataloader
 
 from .onnx_backend_dataset import onnx_backend_dataloader
 from .tidl_unit_dataset import tidl_unit_dataloader
-
-from .modelmaker_dataloaders import modelmaker_classification_dataloader, \
-    modelmaker_detection_dataloader, modelmaker_segmentation_dataloader
 
 from .audio_classification import audio_classification_dataloader
 from .speech_enhancement import speech_enhancement_dataloader
@@ -63,6 +55,26 @@ from .speech_enhancement import speech_enhancement_dataloader
 from .video_capture import video_capture_dataloader, camera_capture_dataloader, video_file_dataloader
 
 import warnings
+
+# pycocotools has no wheel on some targets (e.g. AM62D EVM, audio-only), so these are optional.
+try:
+    from .coco_det import coco_detection_dataloader
+    from .coco_seg import coco_segmentation_dataloader
+    from .coco_kpts import coco_keypoint_detection_dataloader
+    from .widerface_det import widerface_detection_dataloader
+    from .tiscapes_seg import tiscapes_segmentation_dataloader
+    from .modelmaker_dataloaders import modelmaker_classification_dataloader, \
+        modelmaker_detection_dataloader, modelmaker_segmentation_dataloader
+except (ImportError, ModuleNotFoundError) as e:
+    # warnings.warn(f'WARNING: coco based dataloaders could not be imported - {str(e)}')
+    coco_detection_dataloader = None
+    coco_segmentation_dataloader = None
+    coco_keypoint_detection_dataloader = None
+    widerface_detection_dataloader = None
+    tiscapes_segmentation_dataloader = None
+    modelmaker_classification_dataloader = None
+    modelmaker_detection_dataloader = None
+    modelmaker_segmentation_dataloader = None
 
 try:
     from .ycbv import ycbv_object_6d_pose_dataloader

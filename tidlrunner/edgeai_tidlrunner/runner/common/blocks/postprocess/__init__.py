@@ -36,13 +36,28 @@ from ...settings import constants
 from ...settings.constants import presets
 from .transforms import *
 from .keypoints import *
-from .object_6d_pose import *
 
-import warnings
+try:
+    from .object_6d_pose import *
+except ImportError as e:
+    # object_6d_pose needs the ycbv dataloader deps (pycocotools, sklearn, plyfile)
+    BboxObject6dPoseReformat = None
+
+# bev_detection needs optional dependencies (matplotlib, pyquaternion, ...) that are not
+# installed on every target (e.g. EVM). Import quietly and report only when BEV is actually used.
+_bev_import_error = None
 try:
     from .bev_detection import *
 except ImportError as e:
-    warnings.warn(f'WARNING: bev_detection postprocessing could not be imported - {str(e)}')
+    _bev_import_error = e
+
+
+def _require_bev_detection():
+    if _bev_import_error is not None:
+        raise ImportError(f'BEV detection requires optional dependencies that are not installed - {_bev_import_error}') from _bev_import_error
+
+
+if _bev_import_error is not None:
     bev_detection = None
     BEVDetNMS = None
     Bbox3d2result = None
@@ -313,6 +328,7 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
     # Any necessary visualization funtions will be addeed in bev_detection.py
     @classmethod
     def create_transforms_bev_detection_base(cls, settings, data_layout=presets.DataLayoutType.NCHW, save_output=False, save_output_frames=50, show_output=False, **kwargs):
+        _require_bev_detection()
 
         try:
             postprocess_bev_detection_base = [Bbox3d2result()]
@@ -332,6 +348,7 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
 
     @classmethod
     def create_transforms_bev_detection_bevdet(cls, settings, data_layout=presets.DataLayoutType.NCHW, save_output=False, save_output_frames=50, **kwargs):
+        _require_bev_detection()
         # For bevDet_tiny_256x704_res50_parallel.onnx
         #postprocess_bev_detection_bevdet = [GetBEVDetBBoxes(),
         #                                    BEVDetNMS(),
@@ -357,6 +374,7 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
 
     @classmethod
     def create_transforms_fcos3d(cls, settings, data_layout=presets.DataLayoutType.NCHW, save_output=False, save_output_frames=50, **kwargs):
+        _require_bev_detection()
         try:
             postprocess_fcos3d = [MultiClassNMS(),
                                   Bbox3d2result()]
@@ -376,6 +394,7 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
 
     @classmethod
     def create_transforms_bev_detection_fastbev(cls, settings, enable_nms=True, data_layout=presets.DataLayoutType.NCHW, save_output=False, save_output_frames=50, **kwargs):
+        _require_bev_detection()
 
         postprocess_bev_detection_fastbev = []
         if enable_nms:

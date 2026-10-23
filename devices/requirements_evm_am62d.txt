@@ -22,6 +22,15 @@
 # onnxruntime cp314/aarch64 wheel is available on PyPI and installs cleanly
 # into the venv, shadowing the broken system one on sys.path.
 #
+# `munkres`, `json_tricks`, `plyfile` and `xlsxwriter` are pure-Python packages
+# that tidlrunner imports at module level (postprocess/transforms.py,
+# dataloaders, inspect_analyze.py) even though the audio path never uses them;
+# without them `tidlrunner-cli` fails at import. `pycocotools` and
+# `scikit-learn` are deliberately NOT listed: they need native builds, and
+# their importers are wrapped in try/except ImportError instead
+# (dataloaders/__init__.py, postprocess/__init__.py). scikit-learn still comes
+# in through librosa, for audio_classification evaluate().
+#
 # Keep in sync with what tidlrunner/edgeai_tidlrunner actually imports on the
 # AM62D infer/evaluate (tvmrt) code path. See tidlrunner/docs/setup_am62d.md.
 numpy
@@ -34,3 +43,7 @@ soundfile
 scipy
 onnx
 onnxruntime
+munkres
+json_tricks
+plyfile
+xlsxwriter
