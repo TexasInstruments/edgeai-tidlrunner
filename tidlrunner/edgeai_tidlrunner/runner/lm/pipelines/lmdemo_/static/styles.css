@@ -171,8 +171,7 @@ a { color: var(--ti-red); }
 }
 
 .btn-primary {
-    width: 100%;
-    padding: 9px 12px;
+    padding: 9px 14px;
     border: none;
     border-radius: var(--radius-sm);
     background: linear-gradient(135deg, #ff5252 0%, #cc0000 60%, #7a0000 100%);
@@ -182,10 +181,16 @@ a { color: var(--ti-red); }
     cursor: pointer;
     transition: var(--transition);
     box-shadow: 0 0 12px -4px var(--ti-red-glow);
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
+    white-space: nowrap;
+}
+
+/* Sidebar Load Model button — full width of the sidebar section */
+.sidebar .btn-primary {
+    width: 100%;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -467,6 +472,7 @@ a { color: var(--ti-red); }
 
 .input-area textarea {
     flex: 1;
+    min-width: 0; /* allow textarea to shrink below its content size in the flex row */
     padding: 11px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
