@@ -140,6 +140,19 @@ class UnifiedInference:
         self._decoder_output_names = [o.name for o in decoder.get_outputs()]
 
         ins = set(self._decoder_input_names)
+
+        # Sanity check: a decoder should not have only "input_ids" with no KV
+        # outputs — if that is the case the embed_tokens file is probably loaded
+        # under the "decoder" component name (files swapped in pipeline_config.json).
+        outs = set(self._decoder_output_names)
+        has_kv_output = any(re.search(r"(present|kv).*key", n, re.IGNORECASE) for n in outs)
+        if "input_ids" in ins and not has_kv_output and "inputs_embeds" not in ins:
+            print(
+                "[WARNING] The 'decoder' component session has only 'input_ids' as input "
+                "and no KV-cache outputs — it may be an embedding model loaded under the "
+                "wrong component name.  Check that 'decoder.file' in pipeline_config.json "
+                "points to the decoder ONNX, not the embedding ONNX (they may be swapped)."
+            )
         self._uses_embeds      = "inputs_embeds"  in ins
         self._uses_input_ids   = "input_ids"      in ins
         self._needs_attn_mask  = "attention_mask" in ins
@@ -449,6 +462,17 @@ class UnifiedInference:
         # Standard session: (input_ids)
         if self._embed_weight is not None:
             return self._embed_weight[input_ids], None
+
+        # Sanity check: if the embed_tokens session expects inputs_embeds it is
+        # probably the decoder ONNX loaded under the wrong component name.
+        if "inputs_embeds" in input_names:
+            raise RuntimeError(
+                "The 'embed_tokens' component session expects 'inputs_embeds' as an "
+                "input — this looks like the decoder ONNX file, not an embedding model.  "
+                "Check that 'embed_tokens.file' and 'decoder.file' in pipeline_config.json "
+                "point to the correct ONNX files (they may be swapped)."
+            )
+
         return self.sessions["embed_tokens"].run(None, {"input_ids": input_ids})[0], None
 
     def _merge(
@@ -536,6 +560,13 @@ class UnifiedInference:
                     curr_input, curr_per_layer = self._run_embed(new_token_id)
                     total_embed_time += time.time() - t0
                     is_embeds = True
+                elif self._uses_embeds and not self._uses_input_ids:
+                    # Decoder requires inputs_embeds but no embed component is configured.
+                    raise RuntimeError(
+                        "Decoder requires 'inputs_embeds' but no embed_tokens component "
+                        "or embed weight is available.  Add an 'embed_tokens' entry to "
+                        "the pipeline_config.json or load an embedding safetensors file."
+                    )
                 else:
                     curr_input, is_embeds = new_token_id, False
                     curr_per_layer = None
@@ -695,8 +726,19 @@ class UnifiedInference:
                     print(f"  [VisionEncoder] WARNING: required input '{name}' not in processor output")
 
     def _run_embed_tokens(self, input_ids: np.ndarray) -> np.ndarray:
+        """Run embed_tokens on a batch of token IDs and return embeddings only.
+
+        Routes through _run_embed() so mobius-style models (prefix_ids /
+        image_features / suffix_ids signature) are handled correctly.  The
+        standard case (embed session takes input_ids directly) is also covered.
+        """
         if self._embed_weight is not None:
             return self._embed_weight[input_ids]
+        # _run_embed handles both standard (input_ids) and mobius (prefix/suffix) models.
+        embeds, _ = self._run_embed(input_ids, image_features=None)
+        if embeds is not None:
+            return embeds
+        # Fallback: direct call for any embed model that _run_embed didn't handle.
         return self.sessions["embed_tokens"].run(None, {"input_ids": input_ids})[0]
 
     def _merge_image_into_text(
@@ -738,7 +780,26 @@ class UnifiedInference:
         if is_embeds and self._uses_embeds:
             inputs["inputs_embeds"] = embeds_or_ids
         elif not is_embeds and self._uses_input_ids:
+            if self._uses_embeds:
+                # Decoder declares both input_ids and inputs_embeds; passing raw
+                # token IDs when the decoder also requires inputs_embeds will fail.
+                # This means embed_tokens is not configured or failed to produce
+                # embeddings.  Raise early with a clear message.
+                raise RuntimeError(
+                    "Decoder requires 'inputs_embeds' but only raw input_ids are "
+                    "available (embed_tokens did not run or returned None).  Ensure "
+                    "the 'embed_tokens' component is correctly configured in "
+                    "pipeline_config.json."
+                )
             inputs["input_ids"] = embeds_or_ids
+        elif not is_embeds and self._uses_embeds:
+            # Decoder requires inputs_embeds but no embeddings were produced.
+            raise RuntimeError(
+                "Decoder requires 'inputs_embeds' but is_embeds=False — no "
+                "embeddings were computed.  Check that the embed_tokens component "
+                "is configured in pipeline_config.json and that the embed model "
+                "file exists."
+            )
 
         if per_layer_inputs is not None and "per_layer_inputs" in self._decoder_input_names:
             inputs["per_layer_inputs"] = per_layer_inputs
