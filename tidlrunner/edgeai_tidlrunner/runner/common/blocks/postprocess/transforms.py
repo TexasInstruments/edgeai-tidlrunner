@@ -96,8 +96,6 @@ def apply_label_offset(label, label_offset):
 
 def softmax(tensor,axis=-1):
     # avoid numerical errors by substacting the max value
-    max_val = np.max(max_val)
-    tensor = tensor - max_val
     tensor = tensor - np.expand_dims(np.max(tensor, axis = axis), axis)
     tensor = np.exp(tensor)
     ax_sum = np.expand_dims(np.sum(tensor, axis = axis), axis)
