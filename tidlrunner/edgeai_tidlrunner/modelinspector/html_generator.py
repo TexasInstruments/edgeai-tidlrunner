@@ -1509,22 +1509,35 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
     # EVM detected by performance_source in metadata (set when /tmp/ CSV was loaded).
     # Also supports: flat infer_time_subgraph_ms (timing present),
     # and legacy root-level performance_source (old JSONs — backward compat).
+    timing_keys = ('infer_time_subgraph_ms', 'infer_time_core_ms', 'infer_time_invoke_ms')
+
+    # Accuracy and timing live in the nested metadata['accuracy'] / metadata['infer_time']
+    # dicts (new format). An empty nested dict is not an answer: older JSONs have the
+    # values as flat keys directly in metadata, so fall back to those, then to the
+    # legacy evm_accuracy / evm_timing keys.
+    nested_accuracy = meta.get('accuracy') if isinstance(meta.get('accuracy'), dict) else {}
+    evm_accuracy = (
+        nested_accuracy
+        or {k: v for k, v in meta.items()
+            if k.lower().startswith('accuracy') and isinstance(v, (int, float))}
+        or meta.get('evm_accuracy', {})
+    )
+
+    nested_timing = meta.get('infer_time') if isinstance(meta.get('infer_time'), dict) else {}
+    evm_timing = (
+        {k: v for k, v in nested_timing.items() if k in timing_keys}
+        or {k: meta[k] for k in timing_keys if k in meta}
+        or meta.get('evm_timing', {})
+    )
+
+    # EVM data is present when the source is stamped, or when timing values exist
+    # (nested or flat); legacy root-level performance_source is kept for old JSONs.
     is_evm_data = (
         meta.get('performance_source') == 'evm_hardware' or
-        meta.get('infer_time_subgraph_ms') is not None or
+        bool(evm_timing) or
         json_data.get('performance_source') == 'evm_hardware'
     )
     performance_source = 'evm_hardware' if is_evm_data else 'pc_simulation'
-
-    # Accuracy: nested in metadata['accuracy'] (new format) OR flat keys in metadata (old format)
-    # Also support old nested evm_accuracy key for backward compat
-    if 'accuracy' in meta and isinstance(meta['accuracy'], dict):
-        evm_accuracy = meta['accuracy']
-    else:
-        evm_accuracy = {k: v for k, v in meta.items()
-                        if k.lower().startswith('accuracy') and isinstance(v, (int, float))}
-        if not evm_accuracy:
-            evm_accuracy = meta.get('evm_accuracy', {})
 
     # Scan cycles_data to find which cycle sub-fields are actually non-zero.
     _has_kernel = _has_core = _has_io = False
@@ -1559,12 +1572,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
         'has_msmc':      _has_msmc,
         'has_ddr':       _has_ddr,
         'evm_accuracy':  evm_accuracy,
-        # Timing: nested in metadata['infer_time'] (new format) OR flat keys in metadata (old format)
-        # Also support old nested evm_timing key for backward compat
-        'evm_timing':    (meta['infer_time'] if 'infer_time' in meta and isinstance(meta['infer_time'], dict) else
-                         ({k: meta[k] for k in
-                           ('infer_time_subgraph_ms', 'infer_time_core_ms', 'infer_time_invoke_ms')
-                           if k in meta} or meta.get('evm_timing', {}))),
+        'evm_timing':    evm_timing,
     }
     perf_availability_json = json.dumps(perf_availability, indent=2)
 

@@ -5117,10 +5117,11 @@ function _renderEVMAccuracy(PA) {
     grid.querySelectorAll('.evm-acc-cell').forEach(el => el.remove());
 
     const acc = (PA && PA.evm_accuracy) || {};
-    const accKeys = Object.keys(acc).filter(k => k.toLowerCase().startsWith('accuracy'));
+    const accKeys = Object.keys(acc).filter(k => /^(accuracy|f1_macro)/i.test(k));
     if (accKeys.length === 0) return;
 
     function fmtLabel(k) {
+        if (/^f1_macro/i.test(k)) return 'F1 (macro)';
         const s = k.replace(/^accuracy_?/i, '').replace(/%$/, '').trim().toLowerCase();
         if (s === 'top1' || s === 'top_1')               return 'Top-1';
         if (s === 'top5' || s === 'top_5')               return 'Top-5';

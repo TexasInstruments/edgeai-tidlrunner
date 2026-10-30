@@ -40,7 +40,10 @@ import collections.abc
 if not hasattr(collections, 'Callable'):
     collections.Callable = collections.abc.Callable
 
-from bs4 import BeautifulSoup
+try:
+    from bs4 import BeautifulSoup
+except ImportError:  # optional: only the activation/HTML-scraping paths need it (absent in the EVM venv)
+    BeautifulSoup = None
 
 # Per-subgraph TIDL artifacts normally use "subgraph_N_tidl_net<suffix>"
 # (a full standalone TIDL compile). When TIDL artifacts are generated as
@@ -3152,15 +3155,31 @@ def is_evm_perf_locked(json_path: str) -> bool:
         meta = d.get('metadata', {})
         return (
             meta.get('performance_source') == 'evm_hardware' or
-            meta.get('infer_time_subgraph_ms') is not None
+            meta.get('infer_time_subgraph_ms') is not None or
+            (meta.get('infer_time') or {}).get('infer_time_subgraph_ms') is not None
         )
     except Exception:
         return False
 
 
-def load_accuracy_from_result_yaml(run_dir: str) -> Dict[str, Any]:
+# result.yaml metric keys that are stored under metadata['accuracy']
+_ACCURACY_KEY_PREFIXES = ('accuracy', 'f1_macro')
+
+
+def _is_accuracy_key(key: str) -> bool:
+    return key.lower().startswith(_ACCURACY_KEY_PREFIXES)
+
+
+def load_accuracy_from_result_yaml(run_dir: str, meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Read accuracy and timing fields from result.yaml in run_dir.
-    Returns an empty dict if the file is missing or unreadable.
+
+    Returns them as a flat dict, or an empty dict if the file is missing or unreadable.
+    If *meta* (the JSON's 'metadata' dict) is given, the values are also written into it
+    in the layout the HTML report reads:
+      - accuracy keys  -> meta['accuracy']
+      - infer_time_* / infer_cycles_total -> meta['infer_time'] (rounded to 3 decimals)
+      - anything else (num_frames) -> flat in meta
+    Flat accuracy keys left in meta by an older run are moved into meta['accuracy'].
     Only call this when running on EVM (caller is responsible for the check).
     """
     import glob as _glob
@@ -3206,8 +3225,33 @@ def load_accuracy_from_result_yaml(run_dir: str) -> Dict[str, Any]:
 
         # Accuracy metrics are valid from any pipeline (evaluate always writes them)
         for key, val in r.items():
-            if key.lower().startswith('accuracy') and isinstance(val, (int, float)):
+            if _is_accuracy_key(key) and isinstance(val, (int, float)):
                 accuracy[key] = val
+
+        if meta is not None:
+            meta_accuracy = meta.get('accuracy')
+            if not isinstance(meta_accuracy, dict):
+                meta_accuracy = meta['accuracy'] = {}
+            meta_time = meta.get('infer_time')
+            if not isinstance(meta_time, dict):
+                meta_time = meta['infer_time'] = {}
+
+            # Move flat keys left by an older run into meta['accuracy'], even when this run
+            # has no accuracy (an infer after an evaluate rewrites result.yaml without it);
+            # never overwrite
+            for key in [k for k in meta if _is_accuracy_key(k) and k != 'accuracy']:
+                if isinstance(meta[key], (int, float)):
+                    meta_accuracy.setdefault(key, meta.pop(key))
+
+            for key, val in accuracy.items():
+                if _is_accuracy_key(key):
+                    meta_accuracy[key] = val
+                elif key.startswith('infer_time_') or key == 'infer_cycles_total':
+                    meta_time[key] = round(float(val), 3)
+                else:
+                    meta[key] = val
+                    continue
+                meta.pop(key, None)  # drop a flat copy left by an older run
 
         accuracy['_result_path'] = result_path
         logger.debug(f'  Loaded result.yaml from: {result_path}')
@@ -3215,6 +3259,7 @@ def load_accuracy_from_result_yaml(run_dir: str) -> Dict[str, Any]:
     except Exception as exc:
         logger.debug(f'  WARNING: Failed to read result.yaml: {exc}')
         return {}
+
 
 # C7x DSP clock on J721E/AM6xA in MHz — used to convert cycles → µs.
 # Override with env var C7X_DSP_FREQ_MHZ if your board runs at a different speed.
@@ -3293,6 +3338,39 @@ def load_tvm_perf_stats(path: str) -> Dict[int, Dict[str, Any]]:
     return result
 
 
+_TVM_TIDL_LAYER_SIZE = 104       # TidlLayerPerfEntry, follows the node entries as int32 count + entries
+
+
+def load_tvm_tidl_layer_perf(path: str) -> Dict[int, Dict[int, Dict[str, Any]]]:
+    """Parse the TIDL layer section of tvm_trace_c7xgraph_perf_stats.bin.
+
+    Returns {subgraph_id: {layer_exec_id: {'layer_cycles', 'kernel_cycles'}}}. The section
+    follows the node entries (valid_count of them) and may be absent in older files.
+    """
+    import struct as _struct
+    result: Dict[int, Dict[int, Dict[str, Any]]] = {}
+    try:
+        with open(path, 'rb') as fh:
+            data = fh.read()
+        valid_count = _struct.unpack_from('<i', data, 0)[0]
+        off = _TVM_PERF_HEADER_SIZE + valid_count * _TVM_PERF_ENTRY_SIZE
+        if off + 4 > len(data):
+            return result
+        count = _struct.unpack_from('<i', data, off)[0]
+        off += 4
+        for _ in range(count):
+            if off + _TVM_TIDL_LAYER_SIZE > len(data):
+                break
+            (sg_id, _layer_idx, exec_id, _ltype, layer_cycles,
+             kernel_cycles) = _struct.unpack_from('<IIiiQQ', data, off)
+            result.setdefault(sg_id, {})[exec_id] = {
+                'layer_cycles': int(layer_cycles), 'kernel_cycles': int(kernel_cycles)}
+            off += _TVM_TIDL_LAYER_SIZE
+    except Exception as exc:
+        logger.debug(f'WARNING: Failed to load TVM TIDL layer perf {path}: {exc}')
+    return result
+
+
 def update_with_tvm_perf(json_path: str, is_evm: bool = False) -> bool:
     """Write per-layer C7x cycles of the TVM layers into the inspector JSON.
 
@@ -3307,15 +3385,42 @@ def update_with_tvm_perf(json_path: str, is_evm: bool = False) -> bool:
         logger.info('INFO: No TVM performance data found. To capture it, set debug_level 2 or 3 for infer.')
         return False
     perf_map = load_tvm_perf_stats(perf_path)
-    if not perf_map:
+    tidl_perf = load_tvm_tidl_layer_perf(perf_path)
+    if not perf_map and not tidl_perf:
         return False
 
     with open(json_path, 'r', encoding='utf-8') as fh:
         data = json.load(fh)
 
     matched = 0
-    for subgraph in data.get('runtime', {}).get('subgraphs', {}).values():
+    for sg_key, subgraph in data.get('runtime', {}).get('subgraphs', {}).items():
         if subgraph.get('runtime') != 'tvm_rt':
+            # TIDL subgraph: per-layer layer + kernel cycles; IO cycles are not measured (null)
+            sg_num = str(sg_key).split('_')[-1]
+            layer_perf = tidl_perf.get(int(sg_num)) if sg_num.isdigit() else None
+            if not layer_perf:
+                continue
+            hit = 0
+            for layer in subgraph.get('layers', []):
+                try:
+                    p = layer_perf.get(int(layer.get('layer_id')))
+                except (TypeError, ValueError):
+                    continue
+                if p is None:
+                    continue
+                old = layer.get('performance') if isinstance(layer.get('performance'), dict) else {}
+                layer['performance'] = {
+                    'layer_cycles':     p['layer_cycles'],
+                    'kernel_cycles':    p['kernel_cycles'],
+                    'core_loop_cycles': None,
+                    'proctime_us':      None,
+                    'io_cycles':        None,
+                    'memory':           old.get('memory') or {'l2_kb': None, 'msmc_kb': None, 'ddr_kb': None, 'total_kb': None},
+                }
+                hit += 1
+            if hit and is_evm:
+                subgraph['performance_source'] = 'evm_hardware'
+            matched += hit
             continue
         for layer in subgraph.get('layers', []):
             try:
@@ -3342,11 +3447,7 @@ def update_with_tvm_perf(json_path: str, is_evm: bool = False) -> bool:
 
     meta = data.setdefault('metadata', {})
     run_dir = os.path.dirname(os.path.dirname(json_path))
-    acc = load_accuracy_from_result_yaml(run_dir)
-    infer_time = meta.setdefault('infer_time', {})
-    for key in ('infer_time_subgraph_ms', 'infer_time_core_ms', 'infer_time_invoke_ms', 'infer_cycles_total'):
-        if acc.get(key) is not None:      # time keys are only present for EVM results
-            infer_time[key] = round(float(acc[key]), 3)
+    load_accuracy_from_result_yaml(run_dir, meta)  # time keys are only present for EVM results
     if is_evm:
         meta['performance_source'] = 'evm_hardware'
 
@@ -3449,33 +3550,11 @@ def update_with_evm_perf(json_path: str) -> bool:
         # Load result.yaml timing and write flat into metadata — only when the
         # result.yaml was generated by an actual infer/evaluate run (not compile).
         run_dir = os.path.dirname(os.path.dirname(json_path))  # inspector/ -> model_dir
-        acc = load_accuracy_from_result_yaml(run_dir)
+        # Time values are already per-frame averages (basert_wrapper divides
+        # the running sum by num_frames before writing result.yaml).
+        # Do NOT divide again here.
+        acc = load_accuracy_from_result_yaml(run_dir, meta)
         if acc:
-            # Initialize accuracy and infer_time dictionaries if not already present
-            if 'accuracy' not in meta:
-                meta['accuracy'] = {}
-            if 'infer_time' not in meta:
-                meta['infer_time'] = {}
-
-            # Add infer_time metrics to infer_time dictionary
-            for key in ('infer_time_subgraph_ms', 'infer_time_core_ms', 'infer_time_invoke_ms'):
-                raw = acc.get(key)
-                if raw is not None:
-                    # Values are already per-frame averages (basert_wrapper divides
-                    # the running sum by num_frames before writing result.yaml).
-                    # Do NOT divide again here.
-                    meta['infer_time'][key] = round(float(raw), 3)
-
-            # Add num_frames to metadata if present
-            if acc.get('num_frames'):
-                meta['num_frames'] = acc['num_frames']
-
-            # Add accuracy metrics to accuracy dictionary
-            accuracy = {k: v for k, v in acc.items() if k.lower().startswith('accuracy')}
-            if accuracy:
-                meta['accuracy'].update(accuracy)
-                logger.debug(f'  EVM accuracy written to accuracy: {accuracy}')
-
             logger.debug(f'  EVM infer_time written to infer_time: {list(meta["infer_time"].keys())}')
             logger.debug(f'  EVM accuracy written to accuracy: {list(meta["accuracy"].keys())}')
 

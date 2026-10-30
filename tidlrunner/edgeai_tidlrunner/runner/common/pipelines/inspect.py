@@ -253,14 +253,10 @@ class UpdateModelInspectorEVMAccuracyJSON(CompileModelBase):
 
         from ....modelinspector.data_extractor import load_accuracy_from_result_yaml
         try:
-            accuracy = load_accuracy_from_result_yaml(self.run_dir)
-            if accuracy:
-                with open(json_path, 'r', encoding='utf-8') as fh:
-                    data = json.load(fh)
-                meta = data.setdefault('metadata', {})
-                for key, val in accuracy.items():
-                    if not key.startswith('_'):
-                        meta[key] = val
+            with open(json_path, 'r', encoding='utf-8') as fh:
+                data = json.load(fh)
+            meta = data.setdefault('metadata', {})
+            if load_accuracy_from_result_yaml(self.run_dir, meta):
                 meta.pop('evm_accuracy', None)
                 with open(json_path, 'w', encoding='utf-8') as fh:
                     json.dump(data, fh, indent=2)
