@@ -80,11 +80,27 @@ python tidlrunner/edgeai_tidlrunner/runner/lm/utils/generate_pipeline_config.py 
 # Install evaluation frameworks
 pip install lm_eval          # for LLM tasks
 pip install lmms_eval        # for VLM tasks
+pip install vla-eval         # for VLA tasks
 
 # ONNX Runtime — nvfp4 models require ~1.25 (1.31+ has a DequantizeLinear regression)
 pip install onnxruntime-gpu==1.25.0
 
 pip install transformers pillow
+
+# Install cmake (needed to build egl_probe, a LIBERO dependency)
+pip install "cmake>=3.18,<4.0"
+
+# Install LIBERO
+CMAKE_BIN="$(python -c 'import cmake, os; print(os.path.join(os.path.dirname(cmake.__file__), "data/bin"))')"
+PATH="$CMAKE_BIN:$PATH" pip install --no-build-isolation libero==0.1.1
+```
+
+```bash
+# Proxy network
+The vla-eval benchmark connects to the model server over a local WebSocket. The corporate proxy intercepts loopback connections — set these before running:
+
+export NO_PROXY=127.0.0.1,localhost
+export no_proxy=127.0.0.1,localhost
 ```
 
 ### Usage — LLM
@@ -162,6 +178,37 @@ common:
 Supported tasks: `mme`, `mmbench`, `seedbench`, `mmmu`, `pope`, `ai2d`,
 `chartqa`, `docvqa`
 
+### Usage — VLA
+
+```bash
+# Run with sample config (edit model_path first)
+tidlrunner-cli lmevaluate --config_path data/configs/samples/vla_evaluate.yaml
+
+# Quick smoke-test (2 tasks per episodes, max 5 tasks)
+tidlrunner-cli lmevaluate --config_path data/configs/samples/vla_evaluate.yaml --lm_limit '2, 5'
+```
+
+**VLA YAML config** (`data/configs/samples/vla_evaluate.yaml`):
+
+```yaml
+task_type: vla
+session:
+  model_path: /path/to/vla/model_dir/
+  lm_send_state: true
+  lm_execution_horizon: 16
+  lm_record_video: true       # per-episode mp4 under the run dir
+  # lm_vla_config: /path/to/vla_settings.yaml   # optional: full vla_eval config (overrides lm_tasks)
+
+common:
+  work_path: ./work_dirs/{run_label}/{pipeline_type}/{task_type}
+  run_dir: '{work_path}/{model_id}_{model_name}'
+  pipeline_type: evaluate
+  lm_tasks: libero_spatial    # libero_spatial | libero_goal | libero_object | libero_10 | libero_90
+  lm_limit: '2,5'             # 'episodes_per_task[,max_tasks]'; e.g. '3' = 3 episodes on all tasks  
+```
+
+Supported tasks: `libero_spatial`, `libero_goal`, `libero_object`, `libero_10`, `libero_90`
+
 ### Outputs
 
 Results are written per model under
@@ -180,6 +227,7 @@ work_dirs/evaluate/{task_type}/
         run_config.yaml            # per-run full settings (incl. result section)
         results_lm_eval.json       # raw lm_eval output  (LLM only)
         results_lmms_eval.json     # raw lmms_eval output (VLM only)
+        results_vla_eval.json      # raw vla-eval output (VLA only)
 ```
 
 - Empty runs (no metrics produced) are not saved at all.

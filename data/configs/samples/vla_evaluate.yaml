@@ -1,0 +1,23 @@
+# Sample config for SmolVLA evaluation via vla-eval (LIBERO benchmarks).
+# Usage:
+#   tidlrunner-cli lmevaluate --config data/configs/samples/vla_evaluate.yaml
+# Generate pipeline_config.json first:
+#   python tidlrunner/edgeai_tidlrunner/runner/lm/utils/generate_pipeline_config.py -m <model_dir>
+
+task_type: vla
+session:
+  model_path: /home/a0271391/ti/edgeai/edgeai-modeloptimization/lmopt/edgeai_lmopt/export/direct/smolvla/onnxs
+  # Uncomment lm_vla_ol_dataset for open-loop benchmark without MuJoCo
+  # lm_vla_ol_dataset: /home/a0271391/Userdata/GIT_VLA/UnifiedVLA/projects_r/data/libero
+  lm_send_state: true
+  lm_execution_horizon: 16
+  lm_record_video: true       # per-episode mp4 under the run dir
+  # lm_vla_config: /path/to/vla_settings.yaml   # optional: full vla_eval config (overrides lm_tasks)
+
+common:
+  work_path: ./work_dirs/{run_label}/{pipeline_type}/{task_type}
+  run_dir: '{work_path}/{model_id}_{model_name}'
+  pipeline_type: evaluate
+  # GR00T-N1.7 is fine tuned model with only libero_10. lm_tasks = libero_10 for GR00T-N1.7
+  lm_tasks: libero_spatial    # libero_spatial | libero_goal | libero_object | libero_10 | libero_90
+  lm_limit: '1,10'            # 'episodes_per_task[,max_tasks]'; e.g. '2, 5' = 2 episodes on all tasks, 5 max tasks

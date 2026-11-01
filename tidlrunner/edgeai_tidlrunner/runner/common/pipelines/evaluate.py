@@ -44,7 +44,7 @@ from ..blocks import dataloaders
 from ..blocks import sessions
 from . import infer
 
-_LM_TASK_TYPES = (TaskType.TASK_TYPE_LLM, TaskType.TASK_TYPE_VLM)
+_LM_TASK_TYPES = (TaskType.TASK_TYPE_LLM, TaskType.TASK_TYPE_VLM, TaskType.TASK_TYPE_VLA)
 
 
 class InferEvaluate(infer.InferModel):

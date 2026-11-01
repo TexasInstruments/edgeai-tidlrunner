@@ -75,6 +75,32 @@ class ModelZooConfig:
     def task(self) -> str:
         return self.model.get("task", "llm")
 
+    # ---- VLA accessors (model.vla_config) ----
+
+    @property
+    def vla_config(self) -> Dict:
+        return self.model.get("vla_config", {})
+
+    @property
+    def action_dim(self) -> int:
+        return self.vla_config["action_dim"]
+
+    @property
+    def chunk_size(self) -> int:
+        return self.vla_config["chunk_size"]
+
+    @property
+    def max_action_dim(self) -> int:
+        return self.vla_config["max_action_dim"]
+
+    @property
+    def num_denoise_steps(self) -> int:
+        return self.vla_config["num_denoise_steps"]
+
+    @property
+    def tokenizer_max_length(self) -> int:
+        return self.vla_config["tokenizer_max_length"]
+
     @property
     def component_names(self) -> List[str]:
         return self.pipeline.get("execution_order", list(self.components.keys()))

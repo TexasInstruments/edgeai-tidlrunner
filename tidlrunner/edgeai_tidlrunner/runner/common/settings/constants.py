@@ -53,6 +53,7 @@ class TaskType:
     TASK_TYPE_AUDIO_SPEECHENHANCEMENT = 'audio_speechenhancement'
     TASK_TYPE_LLM = 'llm'
     TASK_TYPE_VLM = 'vlm'
+    TASK_TYPE_VLA = 'vla'
 
 
 TaskTypeShortNames = {
@@ -69,6 +70,7 @@ TaskTypeShortNames = {
     TaskType.TASK_TYPE_AUDIO_SPEECHENHANCEMENT: 'ase',
     TaskType.TASK_TYPE_LLM: 'llm',
     TaskType.TASK_TYPE_VLM: 'vlm',
+    TaskType.TASK_TYPE_VLA: 'vla',
 }
 
 

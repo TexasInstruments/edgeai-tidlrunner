@@ -42,7 +42,7 @@ from edgeai_tidlrunner.runner.lm.utils.pipeline_configs import PipelineConfigRes
 
 # Parent of lmevaluate_/ and lmdemo_/ — add to sys.path so both are importable as packages
 _LM_BACKENDS_DIR = str(Path(__file__).parent)
-_LM_TASK_TYPES   = (TaskType.TASK_TYPE_LLM, TaskType.TASK_TYPE_VLM)
+_LM_TASK_TYPES   = (TaskType.TASK_TYPE_LLM, TaskType.TASK_TYPE_VLM, TaskType.TASK_TYPE_VLA)
 
 # ── ARGS_DICT ─────────────────────────────────────────────────────────────────
 # lm_pipeline_config: explicit path to pipeline_config.json (overrides auto-resolution)
@@ -59,13 +59,26 @@ _LM_ARGS_EXTRA = {
                              'help': 'max new tokens for generative tasks (gsm8k, humaneval)'},
     'lm_max_new_tokens':   {'dest': 'session.lm_max_new_tokens', 'default': 512, 'type': int, 'metavar': 'value',
                              'help': 'max new tokens per VLM response'},
+    # VLA (vla_eval)
+    'lm_vla_config':       {'dest': 'session.lm_vla_config', 'default': None, 'type': str, 'metavar': 'value',
+                             'help': 'path to a vla_eval config YAML (built from lm_tasks if null)'},
+    'lm_vla_ol_dataset':   {'dest': 'session.lm_vla_ol_dataset', 'default': None, 'type': str, 'metavar': 'value',
+                             'help': 'path to a LeRobot LIBERO dataset: replay its demonstrations (no simulator) '
+                                     'and report action MSE/MAE instead of success rate (ignored if lm_vla_config is given)'},
+    'lm_send_state':       {'dest': 'session.lm_send_state', 'default': True, 'type': str, 'metavar': 'value',
+                             'help': 'send proprioceptive state to the VLA model'},
+    'lm_record_video':     {'dest': 'session.lm_record_video', 'default': False, 'type': str, 'metavar': 'value',
+                             'help': 'save per-episode mp4 videos (VLA only; ignored if lm_vla_config is given)'},
+    'lm_execution_horizon': {'dest': 'session.lm_execution_horizon', 'default': 16, 'type': int, 'metavar': 'value',
+                             'help': 'actions executed from each chunk before re-planning (<= chunk_size)'},
     # Evaluation
     'lm_tasks':            {'dest': 'common.lm_tasks', 'default': 'mmlu', 'type': str, 'metavar': 'value',
                              'help': 'comma-separated lm_eval task names (LLM) or lmms_eval task names (VLM)'},
     'lm_num_fewshot':      {'dest': 'common.lm_num_fewshot', 'default': None, 'type': int, 'metavar': 'value',
                              'help': 'few-shot examples (null = task default)'},
-    'lm_limit':            {'dest': 'common.lm_limit', 'default': None, 'type': float, 'metavar': 'value',
-                             'help': 'sample cap: integer = absolute count, float < 1.0 = fraction'},
+    'lm_limit':            {'dest': 'common.lm_limit', 'default': None, 'type': str, 'metavar': 'value',
+                             'help': 'sample cap: integer = absolute count, float < 1.0 = fraction. '
+                                     'VLA: "episodes_per_task" or "episodes_per_task,max_tasks"'},
     'lm_batch_size':       {'dest': 'common.lm_batch_size', 'default': 16, 'type': int, 'metavar': 'value',
                              'help': 'batch size for lm_eval / lmms_eval'},
     'lm_bootstrap_iters':  {'dest': 'common.lm_bootstrap_iters', 'default': 0, 'type': int, 'metavar': 'value',
@@ -194,6 +207,8 @@ class LMEvaluate(CompileModelBase):
 
         batch_size      = int(common_kwargs.get('lm_batch_size', 16))
         limit           = common_kwargs.get('lm_limit', None)
+        if limit is not None and task_type != TaskType.TASK_TYPE_VLA:
+            limit = float(limit)
         num_fewshot     = common_kwargs.get('lm_num_fewshot', None)
         bootstrap_iters = int(common_kwargs.get('lm_bootstrap_iters', 0))
         log_samples     = bool(common_kwargs.get('lm_log_samples', False))
@@ -203,7 +218,19 @@ class LMEvaluate(CompileModelBase):
         max_new_tokens  = int(session_kwargs.get('lm_max_new_tokens', 512))
 
         try:
-            if task_type == TaskType.TASK_TYPE_VLM:
+            if task_type == TaskType.TASK_TYPE_VLA:
+                raw_results = self._run_vla(
+                    pipeline_config_path=pipeline_config_path,
+                    model_dir=str(model_dir),
+                    task_list=task_list,
+                    limit=limit,
+                    vla_config=session_kwargs.get('lm_vla_config'),
+                    open_loop_dataset=session_kwargs.get('lm_vla_ol_dataset'),
+                    send_state=str(session_kwargs.get('lm_send_state', True)).lower() not in ('false', '0', 'no'),
+                    execution_horizon=int(session_kwargs.get('lm_execution_horizon', 16)),
+                    record_video=str(session_kwargs.get('lm_record_video', False)).lower() in ('true', '1', 'yes'),
+                )
+            elif task_type == TaskType.TASK_TYPE_VLM:
                 raw_results = self._run_vlm(
                     pipeline_config_path=pipeline_config_path,
                     model_dir=str(model_dir),
@@ -258,6 +285,21 @@ class LMEvaluate(CompileModelBase):
     def _flatten_metrics(self, task_type, raw_results) -> dict:
         """Flatten the raw lm_eval / lmms_eval results into scalar metrics."""
         flat = {}
+        if task_type == TaskType.TASK_TYPE_VLA:
+            # raw_results: {'results': [BenchmarkResult, ...]} from vla_eval
+            for bench in raw_results['results']:
+                for t in bench.get('tasks', []):
+                    key = f"{bench.get('benchmark', 'bench')}_{t.get('task')}"
+                    if t.get('mean_success') is not None:
+                        flat[f'{key}_success_rate'] = round(float(t['mean_success']), 6)
+                    if t.get('avg_steps') is not None:
+                        flat[f'{key}_mean_steps'] = round(float(t['avg_steps']), 6)
+                    # open-loop benchmark: overall and per action group
+                    for m in ('mse', 'mae'):
+                        for k, v in t.items():
+                            if (k == f'mean_{m}' or k.startswith(f'mean_{m}_')) and v is not None:
+                                flat[f'{key}_{k[len("mean_"):]}'] = round(float(v), 6)
+            return flat
         for task_name, metrics in sorted(raw_results.get('results', {}).items()):
             if task_type == TaskType.TASK_TYPE_VLM:
                 for k, v in metrics.items():
@@ -293,8 +335,8 @@ class LMEvaluate(CompileModelBase):
         os.makedirs(run_dt_dir, exist_ok=True)
 
         # Raw lm_eval / lmms_eval output for this run.
-        raw_name = 'results_lmms_eval.json' if task_type == TaskType.TASK_TYPE_VLM \
-            else 'results_lm_eval.json'
+        raw_name = {TaskType.TASK_TYPE_VLM: 'results_lmms_eval.json',
+                    TaskType.TASK_TYPE_VLA: 'results_vla_eval.json'}.get(task_type, 'results_lm_eval.json')
         raw_path = os.path.join(run_dt_dir, raw_name)
         with open(raw_path, 'w') as f:
             json.dump(raw_results, f, indent=2, default=str)
@@ -417,3 +459,90 @@ class LMEvaluate(CompileModelBase):
             log_samples=log_samples,
         )
         return results if results is not None else {}
+
+    # ── VLA evaluation via vla-eval ──────────────────────────────────────────
+
+    def _run_vla(
+        self,
+        pipeline_config_path: str,
+        model_dir: str,
+        task_list: list,
+        limit,
+        vla_config,
+        open_loop_dataset,
+        send_state: bool,
+        execution_horizon: int,
+        record_video: bool = False,
+    ) -> dict:
+        try:
+            from vla_eval.api import evaluate
+        except ImportError:
+            raise ImportError('vla_eval not found. Install: pip install vla-eval')
+
+        from lmevaluate_.onnx_vla_eval import OnnxVLAEval
+
+        if vla_config:
+            config = yaml.safe_load(Path(vla_config).read_text())
+        else:
+            # one LIBERO benchmark entry per suite name in lm_tasks (e.g. libero_spatial)
+            if open_loop_dataset:
+                config = {'benchmarks': [{
+                    'benchmark': 'lmevaluate_.onnx_vla_ol_benchmark:OnnxVLAOpenLoopBenchmark',
+                    'mode': 'sync',
+                    'subname': t.replace('libero_', ''),
+                    'params': {'dataset_path': open_loop_dataset, 'suite': t, 'send_state': send_state,
+                               'send_wrist_image': True},
+                } for t in task_list]}
+            else:
+                config = {'benchmarks': [{
+                    'benchmark': 'vla_eval.benchmarks.libero:LIBEROBenchmark',
+                    'mode': 'sync',
+                    'subname': t.replace('libero_', ''),
+                    'recording': {'record_video': record_video, 'video_fps': 20},
+                    'params': {'suite': t, 'seed': 7, 'send_state': send_state,
+                               'send_wrist_image': True, 'quat_no_antipodal': True},
+                } for t in task_list]}
+
+        # lm_limit: "episodes_per_task" or "episodes_per_task,max_tasks"
+        overrides = {}
+        if limit not in (None, ''):
+            parts = [p.strip() for p in str(limit).split(',')]
+            overrides['episodes_per_task'] = int(float(parts[0]))
+            if len(parts) > 1 and parts[1]:
+                overrides['max_tasks'] = int(float(parts[1]))
+        overrides = overrides or None
+
+        server = OnnxVLAEval(
+            pipeline_config_path=pipeline_config_path,
+            model_dir=model_dir,
+            execution_horizon=execution_horizon,
+            send_state=send_state,
+        )
+        print(f'INFO: running vla_eval  benchmarks={[b.get("subname") for b in config["benchmarks"]]}  '
+              f'limit(episodes_per_task[,max_tasks])={limit}')
+        if open_loop_dataset:
+            # the built-in table prints a success rate, which an open-loop run does not have
+            from vla_eval.results.collector import ResultCollector
+            print_summary = ResultCollector.print_summary
+            ResultCollector.print_summary = lambda self: None
+            try:
+                results = evaluate(server, config, output_dir=self.run_dir, benchmark_overrides=overrides)
+            finally:
+                ResultCollector.print_summary = print_summary
+            self._print_vla_open_loop_summary(results)
+        else:
+            results = evaluate(server, config, output_dir=self.run_dir, benchmark_overrides=overrides)
+        return {'results': results} if results else {}
+
+    @staticmethod
+    def _print_vla_open_loop_summary(results) -> None:
+        cols = ('mse', 'mae', 'mae_position', 'mae_rotation', 'mae_gripper')
+        w = 14
+        for bench in results or []:
+            print(f"\n{'=' * 120}\nBenchmark: {bench.get('benchmark')}  (open loop, action error vs recorded demonstrations)")
+            print(f"{'=' * 120}\n  {'task':<58}{'eps':>4}" + ''.join(f'{c:>{w}}' for c in cols))
+            for t in bench.get('tasks', []):
+                vals = ''.join(f"{t.get(f'mean_{c}', float('nan')):>{w}.5f}" for c in cols)
+                print(f"  {t.get('task', '')[:56]:<58}{t.get('num_episodes', 0):>4}{vals}")
+            print(f"  {'Overall':<58}{'':>4}" + ''.join(f"{bench.get(f'mean_{c}', float('nan')):>{w}.5f}" for c in cols))
+            print(f"{'=' * 120}\n")
