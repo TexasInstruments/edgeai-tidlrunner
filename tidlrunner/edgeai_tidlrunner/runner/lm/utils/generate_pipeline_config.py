@@ -16,9 +16,15 @@ Contains ONLY what cannot be derived from ONNX introspection or the tokenizer:
 Everything else — KV cache structure (num_layers, num_kv_heads, head_dim, dtype,
 input/output name patterns) — is read from the ONNX decoder at runtime.
 
-Supports:
-  • Flat layout  : all ONNX files in one directory (SmolVLM2, Qwen3-VL)
-  • Split layout : llm/ + visual/ sub-directories (TensorRT-EdgeLLM)
+Folder layout: none is assumed.  Each component file is looked up in the folder
+given with -m first, then in its subfolders (any name, breadth-first, up to
+MAX_SEARCH_DEPTH levels); the shallowest match wins and the config stores its path
+relative to -m.  Generic names (model.onnx, model_converted.onnx, ...) are used by
+decoders, embedders and vision encoders alike, so their role is read from the ONNX
+graph (KV cache / logits → decoder, inputs_embeds output → embed_tokens, float
+input without token ids → vision_encoder); a graph that cannot be classified is
+only accepted as the decoder.  The embedding may be an ONNX model or an
+embedding.safetensors file.
 
 Usage:
   # Save to central store (default) — resolves automatically for all pipelines:
@@ -30,7 +36,9 @@ Usage:
 """
 
 import json
+import re
 import argparse
+import functools
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -49,9 +57,14 @@ DECODER_CANDIDATES = [
     "model.onnx",
     "decoder.onnx",
 ]
-VISION_CANDIDATES = ["vision_encoder.onnx", "vision_model.onnx", "vision.onnx"]
+VISION_CANDIDATES = ["vision_encoder.onnx", "vision_model.onnx", "vision.onnx", "model.onnx"]
 EMBED_ONNX_CANDIDATES = ["embed_tokens.onnx", "embedding.onnx", "model.onnx"]
 EMBED_ST_CANDIDATES   = ["embedding.safetensors"]
+EMBED_CANDIDATES      = EMBED_ONNX_CANDIDATES + EMBED_ST_CANDIDATES
+TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "tokenizer.model")
+
+# Subfolder levels searched below the -m folder (0 = the folder itself).
+MAX_SEARCH_DEPTH = 3
 
 # model_type → central store filename (must match PipelineConfigResolver._MODEL_TYPE_MAP)
 MODEL_TYPE_TO_FILENAME: Dict[str, str] = {
@@ -97,50 +110,121 @@ def _has_external_data(probe: Path, onnx_file: str) -> bool:
     )
 
 
-def _file_field(subdir_var: Optional[str], filename: str) -> str:
-    """Return file path string; uses ${var}/ prefix for split layouts."""
-    return f"${{{subdir_var}}}/{filename}" if subdir_var else filename
+def _subdirs(path: Path) -> list:
+    try:
+        return sorted(c for c in path.iterdir() if c.is_dir() and not c.name.startswith("."))
+    except OSError:
+        return []
 
 
-def _find_file(probe: Path, candidates) -> Optional[str]:
-    for name in candidates:
-        if (probe / name).exists():
-            return name
+def _search_levels(root: Path) -> list:
+    """[[root], [its subfolders], [their subfolders], ...] — any folder names, hidden ones skipped."""
+    levels = [[root]]
+    for _ in range(MAX_SEARCH_DEPTH):
+        levels.append([c for d in levels[-1] for c in _subdirs(d)])
+    return levels
+
+
+_LM_INPUTS = ("inputs_embeds", "input_ids")
+
+# Roles a generic-named ONNX may fill.  An unrecognisable graph is only trusted as the
+# decoder (the previous name-based behaviour); vision/embedding need a positive match.
+_ROLE_ACCEPTS = {
+    "decoder":        ("decoder", "unknown"),
+    "embed_tokens":   ("embed_tokens",),
+    "vision_encoder": ("vision_encoder",),
+}
+
+
+@functools.lru_cache(maxsize=None)
+def _onnx_role(path: Path) -> str:
+    """
+    Role of a generic-named ONNX file, read from its graph (external weights are not loaded):
+    'decoder', 'embed_tokens', 'vision_encoder' or 'unknown'.
+    """
+    try:
+        import onnx
+    except ImportError as e:
+        raise RuntimeError(
+            f"the `onnx` package is required to tell apart decoder / embedding / vision files "
+            f"that share generic names (found {path}).  Run this script from the tidlrunner "
+            f"environment, or `pip install onnx`."
+        ) from e
+    try:
+        graph = onnx.load(str(path), load_external_data=False).graph
+    except Exception as e:
+        print(f"  [Warning] cannot read {path} ({type(e).__name__}: {e}) — "
+              f"accepting it only as the decoder")
+        return "unknown"
+    ins  = [i.name for i in graph.input]
+    outs = [o.name for o in graph.output]
+    # Same KV-cache name tests the runtime uses to recognise a decoder.
+    if ("logits" in outs
+            or any(re.search(r"(present|kv).*key", n, re.IGNORECASE) for n in outs)
+            or any(re.search(r"past.*key", n, re.IGNORECASE) for n in ins)):
+        return "decoder"
+    if "inputs_embeds" in outs:
+        return "embed_tokens"
+    if any(n in ins for n in _LM_INPUTS):
+        return "decoder"      # language-model inputs but unusual output names
+    float_types = (onnx.TensorProto.FLOAT, onnx.TensorProto.FLOAT16,
+                   onnx.TensorProto.BFLOAT16, onnx.TensorProto.DOUBLE)
+    if graph.input and graph.input[0].type.tensor_type.elem_type in float_types:
+        return "vision_encoder"   # consumes pixels/features, not token ids
+    return "unknown"
+
+
+def _find_file(levels, candidates, role: str) -> Optional[Path]:
+    """
+    Best candidate (priority order) of the first folder, shallowest level first, that has one.
+    Generic model*.onnx names only match when the graph fits `role`.
+    """
+    for level in levels:
+        hits = []
+        for d in level:
+            for name in candidates:
+                f = d / name
+                if not f.is_file():
+                    continue
+                if (name.startswith("model") and name.endswith(".onnx")
+                        and _onnx_role(f) not in _ROLE_ACCEPTS[role]):
+                    continue
+                hits.append(f)
+                break
+        if hits:
+            if len(hits) > 1:
+                print(f"  [Warning] {role}: {len(hits)} folders at the same depth qualify — "
+                      f"using {hits[0]}; also found: {', '.join(str(h) for h in hits[1:])}. "
+                      f"Point -m at the one model folder you want.")
+            return hits[0]
+    return None
+
+
+def _find_tokenizer_dir(levels, preferred: Path) -> Optional[Path]:
+    for d in [preferred] + [d for level in levels for d in level]:
+        if any((d / name).is_file() for name in TOKENIZER_FILES):
+            return d
     return None
 
 
 # ---------------------------------------------------------------------------
-# Layout + model-type detection
+# Model-type detection
 # ---------------------------------------------------------------------------
 
-def detect_layout(base_dir: Path) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """
-    Returns (llm_subdir, visual_subdir, embedding_subdir) relative to base_dir.
-    All are None for flat layout.
-    """
-    if (base_dir / "llm").is_dir():
-        llm = "llm"
-        visual = "visual" if (base_dir / "visual").is_dir() else None
-        embedding = "embedding" if (base_dir / "embedding").is_dir() else None
-        print(f"  [Layout] split — llm={llm}  visual={visual}  embedding={embedding}")
-        return llm, visual, embedding
-    return None, None, None
-
-
-def detect_model_type(base_dir: Path, llm_probe: Path) -> Tuple[str, bool]:
+def detect_model_type(base_dir: Path, decoder_dir: Path) -> Tuple[str, bool]:
     """
     Returns (model_type_str, is_edgellm).
 
     Priority:
-      1. EdgeLLM flat config  (llm/config.json with edgellm_version key)
+      1. EdgeLLM flat config  (decoder folder's config.json with edgellm_version key)
       2. HF config.json       → model_type  (more specific than genai_config)
       3. genai_config.json    → model.type  (may report the text-backbone type)
     """
     is_edgellm = False
     model_type = "unknown"
 
-    # 1. EdgeLLM: llm/config.json has a flat schema with 'edgellm_version'
-    edgellm_cfg = _load_json(llm_probe / "config.json")
+    # 1. EdgeLLM: the decoder folder's config.json has a flat schema with 'edgellm_version'
+    edgellm_cfg = _load_json(decoder_dir / "config.json")
     if "edgellm_version" in edgellm_cfg or "engine_role" in edgellm_cfg:
         is_edgellm = True
         model_type = edgellm_cfg.get("model", model_type)
@@ -155,17 +239,16 @@ def detect_model_type(base_dir: Path, llm_probe: Path) -> Tuple[str, bool]:
         print(f"  [ModelType] from config.json → {model_type}")
         return model_type, is_edgellm
 
-    # For split layouts (llm/ + visual/), the HF config.json may live in the
-    # llm subdirectory rather than at the model root.
-    if llm_probe != base_dir:
-        hf_cfg = _load_json(llm_probe / "config.json")
+    # The HF config.json may live next to the decoder rather than at the model root.
+    if decoder_dir != base_dir:
+        hf_cfg = _load_json(decoder_dir / "config.json")
         if hf_cfg and hf_cfg.get("model_type"):
             model_type = hf_cfg["model_type"]
-            print(f"  [ModelType] from llm/config.json → {model_type}")
+            print(f"  [ModelType] from {decoder_dir.relative_to(base_dir).as_posix()}/config.json → {model_type}")
             return model_type, is_edgellm
 
     # 3. genai_config.json fallback
-    for search_dir in (base_dir, llm_probe):
+    for search_dir in (base_dir, decoder_dir):
         genai = _load_json(search_dir / "genai_config.json")
         if genai:
             t = genai.get("model", {}).get("type", "")
@@ -181,18 +264,18 @@ def detect_model_type(base_dir: Path, llm_probe: Path) -> Tuple[str, bool]:
 # Config builder
 # ---------------------------------------------------------------------------
 
-def build_pipeline_config(
-    model_path: Path,
-    llm_dir: Optional[str] = None,
-    visual_dir: Optional[str] = None,
-    embedding_dir: Optional[str] = None,
-) -> Dict[str, Any]:
-    base_dir     = model_path.resolve()
-    llm_probe    = base_dir / llm_dir    if llm_dir    else base_dir
-    visual_probe = base_dir / visual_dir if visual_dir else base_dir
-    embed_probe  = base_dir / embedding_dir if embedding_dir else base_dir
+def build_pipeline_config(model_path: Path) -> Dict[str, Any]:
+    base_dir = model_path.resolve()
+    levels   = _search_levels(base_dir)
 
-    model_type, is_edgellm = detect_model_type(base_dir, llm_probe)
+    def rel(p: Path) -> str:
+        return p.relative_to(base_dir).as_posix()
+
+    # The decoder is located first: its folder also holds the model's config.json.
+    dec_file    = _find_file(levels, DECODER_CANDIDATES, "decoder")
+    decoder_dir = dec_file.parent if dec_file else base_dir
+
+    model_type, is_edgellm = detect_model_type(base_dir, decoder_dir)
     model_type_lower = model_type.lower()
 
     # ── 1. model section (task only — eos/image token IDs read from files at runtime) ──
@@ -206,48 +289,40 @@ def build_pipeline_config(
     # ── 2. Components ────────────────────────────────────────────────────────
     components: Dict[str, Any] = {}
 
+    def component(f: Path) -> Dict[str, Any]:
+        comp: Dict[str, Any] = {"file": rel(f)}
+        if f.suffix == ".onnx" and _has_external_data(f.parent, f.name):
+            comp["external_data"] = True
+        return comp
+
     # Vision encoder
-    _visual_var = "visual" if (visual_dir and visual_probe != base_dir) else None
-    ve_file = _find_file(visual_probe, VISION_CANDIDATES)
-    # For split layout (e.g. EdgeLLM), visual/model.onnx is the vision encoder
-    if ve_file is None and _visual_var and (visual_probe / "model.onnx").exists():
-        ve_file = "model.onnx"
+    ve_file = _find_file(levels, VISION_CANDIDATES, "vision_encoder")
     if ve_file:
-        ve_comp: Dict[str, Any] = {"file": _file_field(_visual_var, ve_file)}
-        if _has_external_data(visual_probe, ve_file):
-            ve_comp["external_data"] = True
+        ve_comp = component(ve_file)
         if preprocessor:
             ve_comp["preprocessor"] = preprocessor
         ve_comp["run_when"] = "has_image"   # component-level run condition
         components["vision_encoder"] = ve_comp
         task = "vlm"
 
-    # embed_tokens — ONNX preferred, safetensors fallback (EdgeLLM)
-    # mobius-exported VLMs store the embedding model in a separate `embedding/`
-    # directory rather than under llm/.
-    _embed_var = "embedding" if embedding_dir else None
-    et_file = _find_file(embed_probe, EMBED_ONNX_CANDIDATES)
+    # embed_tokens — an ONNX embedder or an embedding.safetensors weight file
+    et_file = _find_file(levels, EMBED_CANDIDATES, "embed_tokens")
     if et_file:
-        et_comp: Dict[str, Any] = {"file": _file_field(_embed_var, et_file)}
-        if _has_external_data(embed_probe, et_file):
-            et_comp["external_data"] = True
-        components["embed_tokens"] = et_comp
-    else:
-        st_file = _find_file(embed_probe, EMBED_ST_CANDIDATES)
-        if st_file:
-            et_comp = {"file": _file_field(_embed_var, st_file), "format": "safetensors"}
+        et_comp = component(et_file)
+        if et_file.suffix == ".safetensors":
+            et_comp["format"] = "safetensors"
             if is_edgellm:
                 et_comp["dtype"] = "float16"
-            components["embed_tokens"] = et_comp
+        components["embed_tokens"] = et_comp
 
     # Decoder
-    _llm_var = "llm" if llm_dir else None
-    dec_file = _find_file(llm_probe, DECODER_CANDIDATES)
     if dec_file is None:
-        dec_file = "decoder_model_merged.onnx"  # placeholder
-    dec_comp: Dict[str, Any] = {"file": _file_field(_llm_var, dec_file)}
-    if _has_external_data(llm_probe, dec_file):
-        dec_comp["external_data"] = True
+        print(f"  [WARNING] no decoder ONNX found under {base_dir} "
+              f"(tried: {', '.join(DECODER_CANDIDATES)}) — writing a placeholder; "
+              f"edit components.decoder.file in the generated config")
+        dec_comp: Dict[str, Any] = {"file": "decoder_model_merged.onnx"}
+    else:
+        dec_comp = component(dec_file)
 
     # Export-specific flags — only write when non-default
     pos_mode = "mrope_sections_first" if model_type_lower in MROPE_MODELS else None
@@ -258,6 +333,9 @@ def build_pipeline_config(
         dec_comp["logits_selection"]  = "last_token_gather"
 
     components["decoder"] = dec_comp
+
+    for name, comp in components.items():
+        print(f"  [Found] {name:<14} → {comp['file']}")
 
     # ── 3. Pipeline ──────────────────────────────────────────────────────────
     is_vlm   = "vision_encoder" in components
@@ -293,18 +371,10 @@ def build_pipeline_config(
     # model section — task only; eos/image token IDs read from model files at runtime
     cfg["model"] = {"task": task}
 
-    # paths / tokenizer for split layout
-    if llm_dir or visual_dir or embedding_dir:
-        paths: Dict[str, str] = {}
-        if visual_dir:
-            paths["visual"] = visual_dir
-        if llm_dir:
-            paths["llm"] = llm_dir
-        if embedding_dir:
-            paths["embedding"] = embedding_dir
-        cfg["paths"] = paths
-        if llm_dir:
-            cfg["tokenizer"] = {"dir": "${llm}"}
+    # tokenizer folder — only needed when it is not the model folder itself
+    tok_dir = _find_tokenizer_dir(levels, decoder_dir)
+    if tok_dir and tok_dir != base_dir:
+        cfg["tokenizer"] = {"dir": rel(tok_dir)}
 
     cfg["components"] = components
     cfg["pipeline"]   = pipeline
@@ -326,7 +396,7 @@ def main():
         epilog=f"""
 Examples:
   # Register in central store (default) — auto-resolved for all LM pipelines:
-  python generate_pipeline_config.py -m models/qwen3-1.7B-nvfp4/llm/
+  python generate_pipeline_config.py -m models/qwen3-1.7B-nvfp4/
   python generate_pipeline_config.py -m models/Qwen3_VL/
 
   # Save to a custom directory instead of the central store:
@@ -348,18 +418,12 @@ Central store: {_CENTRAL_STORE}
 
     model_path = model_path.resolve()
 
-    # Auto-detect layout and build config
-    llm_dir, visual_dir, embedding_dir = detect_layout(model_path)
     print(f"\nGenerating pipeline config for: {model_path}")
-    cfg = build_pipeline_config(
-        model_path, llm_dir=llm_dir, visual_dir=visual_dir, embedding_dir=embedding_dir
-    )
-
-    model_type = cfg["model"].get("_detected_type", "")
-    if not model_type:
-        # Re-detect to get the model_type for the filename
-        llm_probe = model_path / llm_dir if llm_dir else model_path
-        model_type, _ = detect_model_type(model_path, llm_probe)
+    try:
+        cfg = build_pipeline_config(model_path)
+    except RuntimeError as e:
+        print(f"Error: {e}")
+        return 1
 
     if args.output:
         # User specified a custom output directory

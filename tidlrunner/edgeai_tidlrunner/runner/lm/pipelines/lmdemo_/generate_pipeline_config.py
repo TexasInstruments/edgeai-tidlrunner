@@ -20,7 +20,6 @@ if str(_canonical) not in sys.path:
 
 from generate_pipeline_config import (   # noqa: F401, F403  (re-export)
     build_pipeline_config,
-    detect_layout,
     detect_model_type,
     main,
     DECODER_CANDIDATES,

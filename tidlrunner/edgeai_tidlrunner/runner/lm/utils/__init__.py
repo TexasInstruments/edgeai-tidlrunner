@@ -137,9 +137,8 @@ class PipelineConfigResolver:
             cfg_dir = str(_CONFIGS_DIR)
             if cfg_dir not in sys.path:
                 sys.path.insert(0, cfg_dir)
-            from generate_pipeline_config import build_pipeline_config, detect_layout
-            llm_dir, visual_dir = detect_layout(model_dir)
-            cfg = build_pipeline_config(model_dir, llm_dir=llm_dir, visual_dir=visual_dir)
+            from generate_pipeline_config import build_pipeline_config
+            cfg = build_pipeline_config(model_dir)
             output = model_dir / 'pipeline_config.json'
             with open(output, 'w') as f:
                 json.dump(cfg, f, indent=2)
