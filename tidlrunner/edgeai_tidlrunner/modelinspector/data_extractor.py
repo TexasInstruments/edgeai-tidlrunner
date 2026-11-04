@@ -2948,11 +2948,30 @@ def _merge_compiler_subgraphs(combined_data: Dict[str, Any], compiler_json: Dict
     for name, info in onnx_layers.items():
         ra = info.get('runtime_assignment', {})
         if ra.get('assigned_runtime') == 'arm' and name in node_owner:
-            info['runtime_assignment'] = {'assigned_runtime': 'tvm_rt', 'reason': ra.get('reason')}
+            info['runtime_assignment'] = _make_runtime_assignment(
+                'tvm_rt', node_owner[name], ra.get('diagnostic_info', ra.get('reason')))
             promoted += 1
     logger.debug(f"  [Compiler merge] Promoted {promoted} ONNX node(s): arm -> tvm_rt (reason preserved)")
 
     return combined_data
+
+
+def _make_runtime_assignment(assigned_runtime: str, subgraph_name: str = '', diagnostic_info: Any = None) -> Dict[str, Any]:
+    """The one place that defines the shape of an ONNX node's runtime_assignment."""
+    return {
+        'assigned_runtime': assigned_runtime,
+        'subgraph_name': subgraph_name or '',
+        'diagnostic_info': diagnostic_info,
+    }
+
+
+def _normalize_runtime_assignment(ra: Dict[str, Any]) -> Dict[str, Any]:
+    """Same shape from a dict that may use the older 'reason' key."""
+    return _make_runtime_assignment(
+        ra.get('assigned_runtime', ''),
+        ra.get('subgraph_name', ''),
+        ra.get('diagnostic_info', ra.get('reason')),
+    )
 
 
 def _apply_compiler_runtime_assignment(combined_data: Dict[str, Any], compiler_json: Dict[str, Any]) -> int:
@@ -2972,7 +2991,7 @@ def _apply_compiler_runtime_assignment(combined_data: Dict[str, Any], compiler_j
     for name, info in theirs.items():
         ra = (info or {}).get('runtime_assignment')
         if name in ours and isinstance(ra, dict) and 'subgraph_name' in ra:
-            ours[name]['runtime_assignment'] = ra
+            ours[name]['runtime_assignment'] = _normalize_runtime_assignment(ra)
             applied += 1
     logger.debug(f"  [Compiler merge] Applied runtime_assignment to {applied} ONNX layer(s)")
     return applied
@@ -4193,9 +4212,17 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                 act_key = f"{subgraph_id}_{layer_idx}"
                 is_model_output = layer.get('layer_name') in _model_output_names
                 # TIDL's trace capture for TIDL_SliceLayer is unreliable, so skip it.
+                # A DataConvert layer is kept when the reference mapping has a comparison for it:
+                # the output of a fused layer (e.g. Conv+Relu) is mapped to the DataConvert layer
+                # that follows it. A DataLayer is not kept (the input one compares with itself).
+                has_comparison = bool(
+                    layer_type_str == 'TIDL_DataConvertLayer'
+                    and activation_data and act_key in activation_data
+                    and (activation_data[act_key].get('histogram') or {}).get('tidl_counts')
+                )
                 skip_activation = (
                     layer_type_str in ('TIDL_DataLayer', 'TIDL_DataConvertLayer', 'TIDL_SliceLayer')
-                    and not is_model_output
+                    and not is_model_output and not has_comparison
                 )
                 if not skip_activation and activation_data and act_key in activation_data:
                     act = activation_data[act_key]
@@ -4315,36 +4342,22 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
             if node_idx is not None and node_idx in node_support:
                 support_info = node_support[node_idx]
                 is_supported = support_info.get('supported', False)
-                subgraph_name = support_info.get('subgraph_name', '')
+                subgraph_name = support_info.get('tidl_subgraph') or ''
 
                 if is_supported:
                     # Passed TIDL runtime
-                    unified_layer['runtime_assignment'] = {
-                        'assigned_runtime': 'tidl_rt',
-                        'subgraph_name': subgraph_name,
-                        'diagnostic_info': None
-                    }
+                    unified_layer['runtime_assignment'] = _make_runtime_assignment('tidl_rt', subgraph_name)
                 else:
                     # Failed on TIDL runtime - assume goes to ARM
-                    unified_layer['runtime_assignment'] = {
-                        'assigned_runtime': 'arm',
-                        'subgraph_name': subgraph_name,
-                        'diagnostic_info': support_info.get('diagInfo', 'TIDL runtime not supported')
-                    }
+                    unified_layer['runtime_assignment'] = _make_runtime_assignment(
+                        'arm', subgraph_name, support_info.get('diagInfo', 'TIDL runtime not supported'))
             elif _tidl_offload_disabled(model_dir_path):
                 # CPU-only compile: nothing is accelerated, every node runs on ARM
-                unified_layer['runtime_assignment'] = {
-                    'assigned_runtime': 'arm',
-                    'subgraph_name': '',
-                    'diagnostic_info': 'TIDL offload is disabled (tidl_offload=false)'
-                }
+                unified_layer['runtime_assignment'] = _make_runtime_assignment(
+                    'arm', '', 'TIDL offload is disabled (tidl_offload=false)')
             else:
                 # No support information - assume passed TIDL
-                unified_layer['runtime_assignment'] = {
-                    'assigned_runtime': 'tidl_rt',
-                    'subgraph_name': '',
-                    'diagnostic_info': None
-                }
+                unified_layer['runtime_assignment'] = _make_runtime_assignment('tidl_rt')
 
             onnx_layers[layer_name] = unified_layer
 
@@ -4559,11 +4572,10 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
                     if onnx_name in onnx_layers:
                         # Node IS compiled into a TIDL layer — override graphvizInfo
                         # classification and clear misleading reason text.
-                        onnx_layers[onnx_name]['runtime_assignment'] = {
-                            'assigned_runtime': sg_runtime,
-                            'subgraph_name': f'tidl_{sg_id}' if isinstance(sg_id, int) else str(sg_id),   # same key as runtime.subgraphs
-                            'reason': None  # clear "will be delegated in post-processing"
-                        }
+                        onnx_layers[onnx_name]['runtime_assignment'] = _make_runtime_assignment(
+                            sg_runtime,
+                            f'tidl_{sg_id}' if isinstance(sg_id, int) else str(sg_id),   # same key as runtime.subgraphs
+                            None)  # clear "will be delegated in post-processing"
 
         # Calculate total_time_us for each TIDL subgraph
         for subgraph_id, tidl_subgraph in enhanced_tidl_data.items():

@@ -201,14 +201,12 @@ Chart.defaults.color = '#495057';
 [data-theme="dark"] .layer-table tbody tr,
 [data-theme="dark"] .operator-summary-table tbody tr,
 [data-theme="dark"] .sg-perf-table tbody tr,
-[data-theme="dark"] .layer-index-content tbody tr,
 [data-theme="dark"] .metrics-table tbody tr {
     background-color: var(--card-background);
 }
 [data-theme="dark"] .layer-table tbody tr:hover,
 [data-theme="dark"] .operator-summary-table tbody tr:hover,
-[data-theme="dark"] .sg-perf-table tbody tr:hover,
-[data-theme="dark"] .layer-index-content tbody tr:hover {
+[data-theme="dark"] .sg-perf-table tbody tr:hover {
     background-color: var(--gray-100);
 }
 [data-theme="dark"] .layer-table thead,
@@ -282,15 +280,6 @@ Chart.defaults.color = '#495057';
     background: var(--gray-100);
     color: var(--text-primary);
     border-color: var(--border-color);
-}
-
-/* Layer index panel */
-[data-theme="dark"] .layer-index-container,
-[data-theme="dark"] .layer-index-content {
-    background: var(--card-background);
-}
-[data-theme="dark"] .layer-index-content tr.selected-layer {
-    background: var(--gray-100);
 }
 
 /* Misc white panels */
@@ -2539,13 +2528,6 @@ main {
     z-index: 10000;
 }
 
-/* Ensure layer index is visible in fullscreen */
-.graph-canvas.fullscreen .layer-index-container {
-    bottom: 20px;
-    left: 20px;
-    z-index: 10000;
-}
-
 /* Ensure search container is visible in fullscreen */
 .graph-canvas.fullscreen .search-container {
     z-index: 10000;
@@ -2834,108 +2816,6 @@ main {
     display: flex;
     flex-direction: column;
     gap: 8px;
-}
-/* Layer Index Table */
-.layer-index-container {
-    position: absolute;
-    bottom: 20px;
-    left: 20px;
-    z-index: 100;
-}
-.layer-index-toggle {
-    background: rgba(255, 255, 255, 0.95);
-    border: 2px solid var(--border-color);
-    border-radius: 6px;
-    padding: 8px 14px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    transition: all 0.3s ease;
-    box-shadow: var(--shadow-sm);
-}
-.layer-index-toggle:hover {
-    background: white;
-    border-color: var(--ti-red);
-    box-shadow: var(--shadow-md);
-}
-.layer-index-toggle i {
-    color: var(--ti-red);
-}
-.layer-index-table {
-    position: absolute;
-    bottom: 50px;
-    left: 0;
-    background: white;
-    border: 2px solid var(--border-color);
-    border-radius: 8px;
-    box-shadow: var(--shadow-lg);
-    min-width: 300px;
-    max-height: 400px;
-    overflow: hidden;
-    transition: all 0.3s ease;
-}
-.layer-index-table.collapsed {
-    display: none;
-}
-.layer-index-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    background: var(--ti-red-accent);
-    border-bottom: 2px solid var(--border-color);
-}
-.layer-index-header h4 {
-    margin: 0;
-    font-size: 0.95rem;
-    color: var(--text-primary);
-    font-weight: 400;
-}
-.layer-index-close {
-    background: none;
-    border: none;
-    color: var(--ti-red);
-    cursor: pointer;
-    font-size: 1.1rem;
-    padding: 4px;
-    transition: transform 0.2s ease;
-}
-.layer-index-close:hover {
-    transform: scale(1.2);
-}
-.layer-index-content {
-    max-height: 340px;
-    overflow-y: auto;
-}
-.layer-index-content table {
-    width: 100%;
-    border-collapse: collapse;
-}
-.layer-index-content thead {
-    position: sticky;
-    top: 0;
-    background: var(--background-color);
-    z-index: 10;
-}
-.layer-index-content th {
-    padding: 10px 12px;
-    text-align: left;
-    font-size: 0.8rem;
-    font-weight: 400;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    border-bottom: 2px solid var(--border-color);
-}
-.layer-index-content td {
-    padding: 10px 12px;
-    font-size: 0.85rem;
-    border-bottom: 1px solid var(--border-color);
-}
-.layer-index-content tbody tr:hover {
-    background: var(--ti-red-accent);
 }
 .layer-symbol {
     width: 20px;
@@ -5001,16 +4881,6 @@ syncThemeIcon();
 
 const INJECTED_MODEL_DATA = {{MODEL_DATA}};
 
-console.log('=== MODEL_DATA CHECK ===');
-console.log('layer_details exists?', !!INJECTED_MODEL_DATA.layer_details);
-const firstLayerKey = Object.keys(INJECTED_MODEL_DATA.layer_details)[0];
-const firstLayer = INJECTED_MODEL_DATA.layer_details[firstLayerKey];
-console.log('First layer:', firstLayerKey);
-console.log('  x:', firstLayer.x);
-console.log('  y:', firstLayer.y);
-console.log('  depth:', firstLayer.depth);
-console.log('========================');
-
 const SUBGRAPH_DATA = {{SUBGRAPH_DATA}};
 const TIDL_LAYER_DATA = {{TIDL_LAYER_DATA}};
 const OVERVIEW_DATA = {{OVERVIEW_DATA}};
@@ -5381,6 +5251,7 @@ function initPerfSubgraphSelector() {
         return;
     }
 
+    const keepKey = unified.value;
     unified.innerHTML = sortedKeys.map((k) => {
         const sg = TIDL_LAYER_DATA?.[k] || {};
         const rt = (sg.runtime || 'tidl_rt') === 'tvm_rt' ? 'TVM' : 'TIDL';
@@ -5408,9 +5279,13 @@ function initPerfSubgraphSelector() {
         }
     };
 
-    unified.value = sortedKeys[0];
-    unified.addEventListener('change', e => syncAll(e.target.value));
-    syncAll(sortedKeys[0]);
+    const startKey = sortedKeys.includes(keepKey) ? keepKey : sortedKeys[0];
+    unified.value = startKey;
+    if (!unified._perfWired) {
+        unified.addEventListener('change', e => syncAll(e.target.value));
+        unified._perfWired = true;
+    }
+    syncAll(startKey);
 }
 
 // ==================== ANALYSIS TAB: ALL-LAYERS TABLE ====================
@@ -7214,6 +7089,14 @@ const SNR_THRESHOLDS = {
     excellent:{ max: Infinity, bg: 'rgba(33, 150, 243, 0.8)', border: 'rgba(33, 150, 243, 1)', label: 'Excellent (>40 dB)' }
 };
 
+// Reason a node was not accelerated: diagnostic_info (current schema), reason (older JSONs).
+// May be a string or a list of strings.
+function raReason(ra) {
+    if (!ra) return '';
+    const r = ra.diagnostic_info != null ? ra.diagnostic_info : ra.reason;
+    return Array.isArray(r) ? r.join('; ') : (r || '');
+}
+
 function getSnrColor(value) {
     if (value < SNR_THRESHOLDS.critical.max) return SNR_THRESHOLDS.critical;
     if (value < SNR_THRESHOLDS.poor.max) return SNR_THRESHOLDS.poor;
@@ -8164,6 +8047,27 @@ let _sgViewMode = 'overview';   // 'overview' | 'subgraph'
 let _sgCurrentId = null;        // active subgraph id (string key in TIDL_LAYER_DATA)
 let _sgCurrentView = 'tidl';    // 'tidl' | 'onnx'
 
+// Last selected node per view ('overview', 'tidl:<subgraph>', 'onnx:<subgraph>'), so switching
+// views or tabs and coming back shows the same node again.
+const _sgSelectedByView = {};
+let _sgLastView = null;             // view the user was last in; null until the tab is first opened
+
+function _sgViewKey(mode, view, id) {
+    return mode === 'overview' ? 'overview' : `${view}:${id}`;
+}
+
+function _sgRememberSelection() {
+    const g = window.tidlGraph;
+    if (!g || !g.selectedNode || !_sgLastView) return;
+    _sgSelectedByView[_sgLastView] = g.selectedNode.id;
+}
+
+function _sgRestoreSelection(key) {
+    const g = window.tidlGraph;
+    const id = _sgSelectedByView[key];
+    if (g && id) g._pendingHighlight = id;
+}
+
 function drillIntoSubgraph(subgraphId) {
     // Double-click on overview node → switch to TIDL/TVM view for that subgraph
     // Button highlight switches from Overview → TIDL/TVM
@@ -8179,6 +8083,7 @@ function drillIntoSubgraph(subgraphId) {
 
 // ── 3-button nav handler ────────────────────────────────────────
 function _sgNavClick(view) {
+    _sgRememberSelection();
     // Highlight the active button
     ['overview','tidl','onnx'].forEach(v => {
         const btn = document.getElementById('btn-view-' + v);
@@ -8193,6 +8098,8 @@ function _sgNavClick(view) {
         _sgCurrentView = null;
         selectorBar.style.display = 'none';
         _updateSearchPlaceholder();
+        _sgLastView = 'overview';
+        _sgRestoreSelection('overview');
         renderOverview();
 
     } else {
@@ -8210,6 +8117,8 @@ function _sgNavClick(view) {
         selectorBar.style.display = 'flex';
         _populateSubgraphSelector(_sgCurrentId);
         _updateSearchPlaceholder();
+        _sgLastView = _sgViewKey('subgraph', view, _sgCurrentId);
+        _sgRestoreSelection(_sgLastView);
 
         if (view === 'onnx') {
             renderSubgraphONNX(_sgCurrentId);
@@ -8229,7 +8138,10 @@ function _populateSubgraphSelector(activeId) {
         return `<option value="${id}" ${id === String(activeId) ? 'selected' : ''}>${id}</option>`;
     }).join('');
     sel.onchange = () => {
+        _sgRememberSelection();
         _sgCurrentId = sel.value;
+        _sgLastView = _sgViewKey('subgraph', _sgCurrentView, _sgCurrentId);
+        _sgRestoreSelection(_sgLastView);
         const breadcrumb = document.getElementById('breadcrumb-label');
         if (breadcrumb) breadcrumb.textContent = sel.value;
         if (_sgCurrentView === 'onnx') {
@@ -8299,7 +8211,7 @@ function _highlightNodeById(nodeId) {
     window.tidlGraph.nodeG.each(function(nd) {
         const el = d3.select(this);
         el.select('.selected-node-name').remove();
-        if (nd.type === 'Input' || nd.type === 'Output') {
+        if (nd.type === 'Input' || nd.type === 'Output' || nd.type === 'Tensor' || nd.type === 'ARM' || nd.type === 'Unmapped') {
             el.select('.node-rect').attr('width', 110).attr('height', 28).attr('x', -55).attr('y', -14).attr('rx', 14).attr('ry', 14);
         } else {
             el.select('.node-rect').attr('width', 100).attr('height', 100).attr('x', -50).attr('y', -50).attr('rx', 16);
@@ -10060,15 +9972,17 @@ class Graph {
             if (analysisTab) {
                 const nonComputationalTypes = ['TIDL_DataLayer', 'TIDL_DataConvertLayer'];
                 const nodeLayerType = node.layer_type || node.type || node.layer_data?.layer_type || '';
-                const isNonComputational = nonComputationalTypes.includes(nodeLayerType) || node.is_onnx_view || node.is_overview;
+                // A Data/DataConvert layer has data when the output of the layer before it
+                // (e.g. a fused Conv+Relu) was compared and the comparison landed on it.
+                const dataKey = `${this.currentSubgraph ?? '0'}_${node.index}`;
+                const isNonComputational = (nonComputationalTypes.includes(nodeLayerType) && !analysisLayerHasRealData(dataKey))
+                    || node.is_onnx_view || node.is_overview;
                 // Key: {subgraphId}_{layer_index} — the full subgraph id (not a digit
                 // projection of it), matching how html_generator.py embeds the data.
                 // Digit-only ids collide across subgraphs (e.g. "tidl_2" and
                 // "tvmgen_default_fused_nn_conv2d_add" both reduce to "2").
                 const activationKey = `${this.currentSubgraph ?? '0'}_${node.index}`;
-                const hasActivationData = typeof ACTIVATION_DATA_COMPRESSED !== 'undefined' &&
-                    Object.keys(ACTIVATION_DATA_COMPRESSED).length > 0 &&
-                    !!ACTIVATION_DATA_COMPRESSED[activationKey];
+                const hasActivationData = analysisLayerHasRealData(activationKey);
                 analysisTab.style.display = (isNonComputational || !hasActivationData) ? 'none' : '';
             }
         }
@@ -10128,13 +10042,13 @@ class Graph {
             }
 
             // Add reason message for non-accelerated (arm) OR TVM-instead-
-            // of-TIDL layers — runtime_assignment.reason is the real field
+            // of-TIDL layers — runtime_assignment.diagnostic_info is the real field
             // in our schema; node.tidl_diagInfo/layer_data.diag_info/
             // ld.diag_info are legacy fields that don't exist in it at all,
             // so this always used to render nothing for a real reason.
             let reasonHTML = '';
             const diagInfo = node.tidl_diagInfo || node.layer_data?.diag_info || ld.diag_info
-                || node.layer_data?.runtime_assignment?.reason;
+                || raReason(node.layer_data?.runtime_assignment);
             if (node.assigned_runtime !== 'tidl_rt' && diagInfo) {
                 let reason = diagInfo;
                 const match = diagInfo.match(/\[PARSER\]\s+(UNSUPPORTED:.+?)(?:\s+--\s+\[|$)/);
@@ -10385,12 +10299,12 @@ class Graph {
                         const ra = layerData.runtime_assignment;
                         const rtLabel = { tidl_rt: 'TIDL', tvm_rt: 'TVM', arm: 'ARM' }[ra.assigned_runtime] || ra.assigned_runtime || '-';
                         runtimeHtml = `<div class="detail-row"><span class="detail-label">Runtime</span><span class="detail-value">${rtLabel}</span></div>`;
-                        if (ra.reason) {
+                        if (raReason(ra)) {
                             runtimeHtml += `<div class="detail-row" style="background: rgba(229, 62, 62, 0.1); padding: 12px; border-radius: 6px; margin-top: 8px; border-left: 4px solid #e53e3e;">
                                 <span class="detail-label" style="color: #c53030; font-weight: 400; display: flex; align-items: center; gap: 6px;">
                                     <i class="fas fa-exclamation-triangle"></i> Not TIDL because:
                                 </span>
-                                <span class="detail-value" style="margin-top: 6px; display: block; font-size: 0.85em; line-height: 1.6; color: #555;">${ra.reason}</span>
+                                <span class="detail-value" style="margin-top: 6px; display: block; font-size: 0.85em; line-height: 1.6; color: #555;">${raReason(ra)}</span>
                             </div>`;
                         }
                     }
@@ -10546,13 +10460,13 @@ class Graph {
             }
 
             // Add reason message for non-accelerated (arm) OR TVM-instead-of-TIDL
-            // layers — runtime_assignment.reason is the real field in our schema;
+            // layers — runtime_assignment.diagnostic_info is the real field in our schema;
             // node.tidl_diagInfo/layer_data.diag_info/ld.diag_info are legacy
             // fields that don't exist in it, so this used to render nothing for
             // TVM nodes (gated on !node.tidl_supported, which is true for tvm_rt).
             let reasonHTML = '';
             const diagInfo = node.tidl_diagInfo || node.layer_data?.diag_info || ld.diag_info
-                || node.layer_data?.runtime_assignment?.reason;
+                || raReason(node.layer_data?.runtime_assignment);
 
             if (node.assigned_runtime !== 'tidl_rt' && diagInfo) {
                 // Extract the meaningful part of the diagInfo
@@ -10803,7 +10717,7 @@ class Graph {
                 if (typeof renderActivationPlots === 'function') {
                     // Skip non-computational layers — no activation data
                     const skipTypes = ['TIDL_DataLayer', 'TIDL_DataConvertLayer'];
-                    if (!skipTypes.includes(node.layer_type)) {
+                    if (!skipTypes.includes(node.layer_type) || analysisLayerHasRealData(`${this.currentSubgraph}_${node.index}`)) {
                         // Key: {subgraphId}_{layer_index} — the full subgraph id, same as
                         // stored in ACTIVATION_DATA_COMPRESSED (see the other sgNum fix above).
                         renderActivationPlots(node.index, this.currentSubgraph, node.index, node.tensor_bits);
@@ -13010,36 +12924,6 @@ document.addEventListener('DOMContentLoaded', function() {
     initMemoryChart();
     initPerfSubgraphSelector();
 
-    // Initialize layer index toggle
-    const layerIndexToggle = document.querySelector('.layer-index-toggle');
-    const layerIndexTable = document.querySelector('.layer-index-table');
-    const layerIndexClose = document.querySelector('.layer-index-close');
-
-    if (layerIndexToggle && layerIndexTable) {
-        layerIndexToggle.addEventListener('click', function() {
-            layerIndexTable.classList.toggle('collapsed');
-            const icon = this.querySelector('i');
-            if (icon) {
-                icon.className = layerIndexTable.classList.contains('collapsed')
-                    ? 'fas fa-list'
-                    : 'fas fa-times';
-            }
-        });
-    }
-
-    if (layerIndexClose && layerIndexTable) {
-        layerIndexClose.addEventListener('click', function() {
-            layerIndexTable.classList.add('collapsed');
-            const toggle = document.querySelector('.layer-index-toggle');
-            if (toggle) {
-                const icon = toggle.querySelector('i');
-                if (icon) {
-                    icon.className = 'fas fa-list';
-                }
-            }
-        });
-    }
-
     // Search toggle functionality
     const searchToggleBtn = document.querySelector('.search-toggle');
     const searchContainer = document.querySelector('.graph-search-container');
@@ -13318,49 +13202,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// ==================== LAYER INDEX ====================
-// Global function to populate layer index table
-function populateLayerIndex() {
-    if (!MODEL_DATA || !MODEL_DATA.nodes) return;
-
-    const layerTypeCounts = {};
-    const layerColors = {};
-
-    MODEL_DATA.nodes.forEach(node => {
-        const type = node.type || 'Unknown';
-        layerTypeCounts[type] = (layerTypeCounts[type] || 0) + 1;
-
-        // Assign color based on type if not already assigned
-        if (!layerColors[type]) {
-            // Generate color from hash of type name
-            let hash = 0;
-            for (let i = 0; i < type.length; i++) {
-                hash = type.charCodeAt(i) + ((hash << 5) - hash);
-            }
-            const hue = hash % 360;
-            layerColors[type] = `hsl(${hue}, 70%, 60%)`;
-        }
-    });
-
-    const tbody = document.getElementById('layer-index-tbody');
-    if (!tbody) return;
-
-    tbody.innerHTML = '';
-
-    // Sort by count descending
-    const sortedTypes = Object.entries(layerTypeCounts).sort((a, b) => b[1] - a[1]);
-
-    sortedTypes.forEach(([type, count]) => {
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td><span class="layer-symbol" style="background-color: ${layerColors[type]}"></span></td>
-            <td style="font-weight: 600;">${type}</td>
-            <td style="text-align: center; font-weight: 400; color: var(--ti-red);">${count}</td>
-        `;
-        tbody.appendChild(row);
-    });
-}
-
 // Tooltip functions
 const tooltip = document.getElementById('nodeTooltip');
 function showTooltip(node, event, isTIDL = false) {
@@ -13478,7 +13319,12 @@ function init() {
     document.querySelectorAll('.tab').forEach(tab => {
         tab.addEventListener('click', function() {
             const targetTab = this.getAttribute('data-tab');
-            
+
+            // Remember where the tab being left was scrolled to
+            if (!window._tabScroll) window._tabScroll = {};
+            const leaving = document.querySelector('.tab-content.active');
+            if (leaving) window._tabScroll[leaving.id] = window.scrollY;
+
             // Update tab styling
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             this.classList.add('active');
@@ -13500,8 +13346,8 @@ function init() {
                 targetContent.classList.add('active');
             }
 
-            // Scroll to top when switching tabs
-            window.scrollTo({ top: 0, behavior: 'instant' });
+            // Come back to where this tab was left (top on the first visit)
+            window.scrollTo({ top: window._tabScroll[targetTab] || 0, behavior: 'instant' });
 
             // Re-initialize resize handles for the active tab
             setTimeout(() => {
@@ -13519,13 +13365,23 @@ function init() {
 
             // Lazy load graphs
             setTimeout(() => {
+                // Charts and tables change the page height as they build, so restore the
+                // scroll position again once they have laid out.
+                const savedScroll = window._tabScroll[targetTab] || 0;
+                if (savedScroll) setTimeout(() => window.scrollTo({ top: savedScroll, behavior: 'instant' }), 250);
                 if (targetTab === 'tidl-model') {
                     if (!window.tidlGraph) {
                         window.tidlGraph = new Graph('tidl-graph-svg', 'tidl-node-details', 'tidl-canvas', true);
                         _wireDrilldownControls();
                     }
-                    // Default to Overview view on first open
-                    _sgNavClick('overview');
+                    // Default to Overview on first open only; later visits keep the view,
+                    // subgraph and selected node, and just redraw the graph's size.
+                    if (!_sgLastView) {
+                        _sgNavClick('overview');
+                    } else {
+                        const sg = _sgViewMode === 'subgraph';
+                        _sgNavClick(sg ? _sgCurrentView : 'overview');
+                    }
                 }
 
                 // Re-render all performance charts when tab becomes visible
@@ -13586,11 +13442,6 @@ function init() {
             // Initialize dropdown after graph is rendered
             setTimeout(() => {
                 initRuntimeDropdowns(window.runtimeGraph);
-
-                // Populate layer index after graph is created
-                if (typeof populateLayerIndex === 'function') {
-                    populateLayerIndex();
-                }
             }, 300);
         }
     }, 150);

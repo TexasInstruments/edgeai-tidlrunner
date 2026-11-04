@@ -68,6 +68,12 @@ def generate_raw_text_from_parameters(layer_index: int, layer_type: str, layer_n
     return "\n".join(lines)
 
 
+def _ra_reason(ra: Dict[str, Any]) -> str:
+    """Reason text of a runtime_assignment: diagnostic_info (current), or reason (older JSONs)."""
+    raw = ra.get('diagnostic_info', ra.get('reason'))
+    return '; '.join(str(r) for r in raw) if isinstance(raw, list) else str(raw or '')
+
+
 def _pair_to_str(value: Any, separator: str = 'x') -> Optional[str]:
     """Format a [h, w] style parameter as 'HxW'. Returns None if not a usable pair."""
     if isinstance(value, (list, tuple)) and len(value) >= 2:
@@ -851,8 +857,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                 # exactly the useful "why not TIDL" info for it specifically.
                 # Gating on is_supported here discarded it for every tvm_rt
                 # node, since that flag is True for tvm_rt too.
-                reason_raw = ra.get('reason', '')
-                reason = ('; '.join(reason_raw) if isinstance(reason_raw, list) else str(reason_raw or '')) if assigned_runtime != 'tidl_rt' else ''
+                reason = _ra_reason(ra) if assigned_runtime != 'tidl_rt' else ''
             else:
                 offload = layer_info.get('offload', {})
                 runtime_val = offload.get('RunTime')
@@ -1253,7 +1258,8 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                         metrics_entry['snr_db'] = metrics['snr_db']
                     metrics_list.append(metrics_entry)
 
-                if not has_xlsx_metrics and layer_type not in ('TIDL_DataLayer', 'TIDL_DataConvertLayer'):
+                if not has_xlsx_metrics and (layer_type not in ('TIDL_DataLayer', 'TIDL_DataConvertLayer')
+                                             or _has_activation_data(tidl_layer)):
                     am = _layer_act_metrics(tidl_layer, run_dir)
                     # A layer with no measured metrics gets no row (not a row of zeros); a missing
                     # single value stays null, so a real 0 can be told apart from "no value".
@@ -1427,7 +1433,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                 'type': 'unmapped' if is_accelerated else 'arm',
                 'label': layer_name,
                 'op_type': layer_info.get('type', 'Unknown'),
-                'reason': ra.get('reason', '') if not is_accelerated else
+                'reason': _ra_reason(ra) if not is_accelerated else
                           f'Runs on {assigned_runtime} but not captured in any subgraph layer mapping',
             })
             onnx_to_overview_id[layer_name] = node_id
