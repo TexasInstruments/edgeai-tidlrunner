@@ -67,7 +67,7 @@ export LD_LIBRARY_PATH="$TIDL_TOOLS_PATH:${LD_LIBRARY_PATH:-}"
 _TOOLS_BIN="$_REPO_ROOT/tools/tidl_tools_package/bin"
 export ARM64_GCC_PATH="${ARM64_GCC_PATH:-$_TOOLS_BIN/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu}"
 # CGT version must match devices/setup_am62d.sh (_CGT_VER).
-export CGT7X_ROOT="${CGT7X_ROOT:-$_TOOLS_BIN/ti-cgt-c7000_6.2.0.LTS}"
+export CGT7X_ROOT="${CGT7X_ROOT:-$_TOOLS_BIN/ti-cgt-c7000_6.2.1.LTS}"
 if [ ! -d "$ARM64_GCC_PATH" ] || [ ! -d "$CGT7X_ROOT" ]; then
     echo "Error: cross-toolchains not found under $_TOOLS_BIN"
     echo "       Both CGT7X_ROOT and ARM64_GCC_PATH come from ./devices/setup_am62d.sh —"

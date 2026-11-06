@@ -10,9 +10,9 @@ Toolchain versions:
 
 | Component              | Version                                      | Where it lives                                                                           |
 | ---------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| TVM wheel (x86, cp310) | `ti_tvm_am62x-3.0.4`                         | `tidlrunner-am62d` venv                                                                  |
+| TVM wheel (x86, cp310) | `ti_tvm_am62x-3.0.0.5`                       | `tidlrunner-am62d` venv                                                                  |
 | TIDL tools (x86)       | bundled in the wheel, `cpu` and `gpu` builds | `<venv>/lib/python3.10/site-packages/tvm/3rdparty/x86_tidl_tools/AM62D/{cpu,gpu}`        |
-| C7x CGT                | `6.2.0.LTS`                                  | `tools/tidl_tools_package/bin/ti-cgt-c7000_6.2.0.LTS`                                    |
+| C7x CGT                | `6.2.1.LTS`                                  | `tools/tidl_tools_package/bin/ti-cgt-c7000_6.2.1.LTS`                                    |
 | ARM GCC                | `15.2.rel1`                                  | `tools/tidl_tools_package/bin/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu` |
 
 ## 1. Create and activate the dedicated venv
@@ -24,11 +24,13 @@ pyenv activate tidlrunner-am62d
 
 ## 2. Run the AM62D setup script
 
-With the venv active, one script installs the ARM GCC 15.2 and C7x CGT 6.2.0.LTS cross-toolchains (into `tools/tidl_tools_package/bin/`, shared with the standard flow and skipped if already present), the TVM wheel, `tidlrunner[pc,audio]` + `tools` + `onnxruntime`, and `tidl_onnx_model_optimizer`.
+With the venv active, one script installs the ARM GCC 15.2 and C7x CGT 6.2.1.LTS cross-toolchains (into `tools/tidl_tools_package/bin/`, shared with the standard flow and skipped if already present), the TVM wheel, `tidlrunner[pc,audio]` + `tools` + `onnxruntime`, and `tidl_onnx_model_optimizer`. Point `AM62D_TVM_WHEEL` at the x86 (cp310) wheel you were given — the 12.2 RC wheels are not on software-dl yet:
 
 ```bash
-./devices/setup_am62d.sh
+AM62D_TVM_WHEEL=/path/to/ti_tvm_am62x-3.0.0.5-cp310-cp310-linux_x86_64.whl ./devices/setup_am62d.sh
 ```
+
+C7x CGT 6.2.1.LTS is a public release, so the script downloads it from dr-download ([installer](https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/6.2.1.LTS/ti_cgt_c7000_6.2.1.LTS_linux-x64_installer.bin)) if it is not already under `tools/tidl_tools_package/bin/`. (For internal CGT drops that are not on dr-download, stage the `ti_cgt_c7000_<ver>_linux-x64_installer.bin` under that same directory before running the script and it will run the unattended installer from there.)
 
 Notes:
 

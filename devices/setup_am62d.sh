@@ -9,7 +9,7 @@
 #   source devices/am62d_env.sh              # per shell, see that file
 #
 # It installs both cross-toolchains this flow needs into
-# tools/tidl_tools_package/bin/ — ARM GCC 15.2 and C7x CGT 6.2.0.LTS, each
+# tools/tidl_tools_package/bin/ — ARM GCC 15.2 and C7x CGT 6.2.1.LTS, each
 # skipped if already present — the x86 TVM wheel (force-reinstall so it wins
 # over any resolved tvm), tidlrunner[pc,audio] + tools + onnxruntime, and
 # tidl_onnx_model_optimizer (which this flow needs but the standard
@@ -25,13 +25,14 @@ set -e
 # TVM + TIDL version pins — update these together on an RC bump.
 # Checklist: tidlrunner/docs/am62d_rc_migration.md.
 # ---------------------------------------------------------------------------
-# AM62D TVM wheel (x86, cp310): URL or local path. The 12.2 RC wheel
-# (ti_tvm_am62x-3.0.4) is not published on software-dl yet, so there is no
+# AM62D TVM wheel (x86, cp310): URL or local path. 12.2 RC wheels
+# (ti_tvm_am62x-*) are not published on software-dl yet, so there is no
 # default — set AM62D_TVM_WHEEL to the wheel you were given.
 AM62D_TVM_WHEEL="${AM62D_TVM_WHEEL:-}"
-# C7x CGT version the wheel's C7x codegen needs (12.2 RC: 6.2.0.LTS, see the
-# wheel's tvm/ti_example/setup_deps.sh CGT_VERSION). Keep in sync with am62d_env.sh.
-_CGT_VER="${C7X_CGT_VERSION:-6.2.0.LTS}"
+# C7x CGT version the wheel's C7x codegen needs. The wheel's
+# tvm/ti_example/setup_deps.sh pins CGT_VERSION, 
+# Keep in sync with am62d_env.sh.
+_CGT_VER="${C7X_CGT_VERSION:-6.2.1.LTS}"
 
 # Ref for tidl_onnx_model_optimizer — match the TVM wheel's bundled tools version.
 TIDL_OPT_REF="${TIDL_OPT_REF:-11_02_16_00}"
@@ -74,21 +75,31 @@ else
     rm -f "$_TOOLS_BIN/$_GCC_NAME.tar.xz"
 fi
 
-# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. URL pattern mirrors the
-# wheel's ti_example/setup_deps.sh; version pinned at the top of this script.
-# TODO: finalize C7X_CGT_URL
+# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. The public URL on dr-download
+# only exposes released CGT versions; internal RC drops are not downloadable,
+# so stage the installer binary under $_TOOLS_BIN first and this script runs
+# it. Released CGT versions (6.2.1.LTS and earlier) download from dr-download
+# as usual.
 _CGT_NAME="ti-cgt-c7000_${_CGT_VER}"
 _CGT_FILE="ti_cgt_c7000_${_CGT_VER}_linux-x64_installer.bin"
 C7X_CGT_URL="${C7X_CGT_URL:-https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/${_CGT_VER}/${_CGT_FILE}}"
 if [ -d "$_TOOLS_BIN/$_CGT_NAME" ]; then
-    echo "INFO: C7x CGT $_CGT_VER already present, skipping download."
+    echo "INFO: C7x CGT $_CGT_VER already present, skipping install."
 else
-    echo "INFO: downloading C7x CGT $_CGT_VER ..."
-    curl -L --fail -o "$_TOOLS_BIN/$_CGT_FILE" "$C7X_CGT_URL"
+    if [ ! -f "$_TOOLS_BIN/$_CGT_FILE" ]; then
+        echo "INFO: no pre-staged installer at $_TOOLS_BIN/$_CGT_FILE — trying $C7X_CGT_URL ..."
+        if ! curl -L --fail -o "$_TOOLS_BIN/$_CGT_FILE" "$C7X_CGT_URL"; then
+            rm -f "$_TOOLS_BIN/$_CGT_FILE"
+            echo "Error: C7x CGT $_CGT_VER is not downloadable (likely an internal RC drop)."
+            echo "       Stage the installer at $_TOOLS_BIN/$_CGT_FILE and re-run."
+            exit 1
+        fi
+    else
+        echo "INFO: using pre-staged installer $_TOOLS_BIN/$_CGT_FILE"
+    fi
     echo "INFO: running the unattended installer into $_TOOLS_BIN ..."
     chmod +x "$_TOOLS_BIN/$_CGT_FILE"
     "$_TOOLS_BIN/$_CGT_FILE" --mode unattended --prefix "$_TOOLS_BIN"
-    rm -f "$_TOOLS_BIN/$_CGT_FILE"
     # The installer picks its own dirname — fail loudly if it isn't what am62d_env.sh expects.
     [ -d "$_TOOLS_BIN/$_CGT_NAME" ] || {
         echo "Error: installer did not produce $_TOOLS_BIN/$_CGT_NAME"; exit 1; }
