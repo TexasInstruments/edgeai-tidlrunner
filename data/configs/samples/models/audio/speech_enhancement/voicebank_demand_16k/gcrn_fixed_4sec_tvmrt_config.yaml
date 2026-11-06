@@ -20,7 +20,9 @@ preprocess:
     input_format: "ri_time_freq"  # matches preprocess output format for GenericISTFTTransform
   output:
     format: "ri_time_freq"  # (B, 2, T, F) -- GCRN layout
-postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
+postprocess:
+  save_output: false  # set true (or --save_output True) to write enhanced .wav to <run_dir>/outputs
+  # iSTFT params are shared with preprocess.stft (input_format, window, center) via GenericISTFTTransform
 model_surgery: false
 session:
   session_name: tvmrt

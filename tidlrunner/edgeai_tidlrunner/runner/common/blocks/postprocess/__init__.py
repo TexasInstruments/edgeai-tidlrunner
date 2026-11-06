@@ -66,7 +66,7 @@ if _bev_import_error is not None:
     MultiClassScaleNMS = None
 
 from . import transforms as postprocess_transforms_types
-from .audio_transforms import SoundClassificationPostProcess, SpeechEnhancementPostProcess, GCRNSpeechEnhancementPostProcess, GenericISTFTTransform
+from .audio_transforms import SoundClassificationPostProcess, SpeechEnhancementPostProcess, GCRNSpeechEnhancementPostProcess, GenericISTFTTransform, AudioSave
 from ....common.bases import transforms_base
 
 
@@ -101,7 +101,7 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
     # post process transforms for speech enhancement
     ###############################################################
     @classmethod
-    def create_transforms_audio_speechenhancement(cls, settings, **kwargs):
+    def create_transforms_audio_speechenhancement(cls, settings, save_output=False, save_output_frames=50, **kwargs):
         # Explicit config required (stft)
         preprocess_cfg = getattr(settings, 'preprocess', None)
         stft_cfg = getattr(preprocess_cfg, 'stft', None) if preprocess_cfg else None
@@ -112,6 +112,10 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
             )
         
         transforms_list = [GenericISTFTTransform(stft_config=stft_cfg)]
+        if save_output:
+            sample_rate = getattr(preprocess_cfg, 'sample_rate', None) or 16000
+            transforms_list += [AudioSave(save_output=save_output, save_output_frames=save_output_frames, sample_rate=sample_rate)]
+        #
         return transforms_list, dict(**kwargs)
 
     ###############################################################

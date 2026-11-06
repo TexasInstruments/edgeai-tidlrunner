@@ -27,6 +27,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
+import os
 import numpy as np
 import scipy.signal
 
@@ -252,4 +253,42 @@ class GCRNSpeechEnhancementPostProcess:
         info_dict['enhanced_waveform'] = waveform.astype(np.float32)
 
         # Pass original tensor through — evaluate() reads from info_dict
+        return tensor, info_dict
+
+
+class AudioSave:
+    """Save the enhanced waveform (info_dict['enhanced_waveform']) as a .wav file.
+
+    Follows the same convention as the *ImageSave transforms: honours
+    save_output / save_output_frames, writes to <run_dir>/outputs/ and keeps the
+    input file name. Must run after the iSTFT transform. Output tensor is passed through.
+    """
+
+    def __init__(self, save_output=False, save_output_frames=None, sample_rate=16000):
+        self.save_output = save_output
+        self.save_output_frames = save_output_frames
+        self.sample_rate = int(sample_rate)
+        self.output_frame_idx = 0
+
+    def __call__(self, tensor, info_dict):
+        idx = self.output_frame_idx
+        self.output_frame_idx += 1
+        if not self.save_output:
+            return tensor, info_dict
+        if self.save_output_frames is not None and idx >= self.save_output_frames:
+            return tensor, info_dict
+        waveform = info_dict.get('enhanced_waveform', None)
+        if waveform is None:
+            return tensor, info_dict
+        try:
+            import soundfile as sf
+            save_dir = os.path.join(info_dict['run_dir'], 'outputs')
+            os.makedirs(save_dir, exist_ok=True)
+            name = os.path.splitext(info_dict.get('filename', f'frame_{idx:05d}'))[0] + '.wav'
+            save_path = os.path.join(save_dir, name)
+            sf.write(save_path, waveform, self.sample_rate)
+            print(f'INFO: saved output audio: {save_path}')
+        except Exception as e:
+            # saving is a side output - never abort inference/evaluation because of it
+            print(f'WARNING: could not save output audio for frame {idx}: {e}')
         return tensor, info_dict
