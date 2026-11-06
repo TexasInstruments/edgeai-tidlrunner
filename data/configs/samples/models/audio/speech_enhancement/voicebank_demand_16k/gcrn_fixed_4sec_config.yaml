@@ -2,8 +2,6 @@
 # Usage: tidlrunner-cli {compile,infer,evaluate} --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml
 # Note: GCRN expects fixed 4-second input; GCRNSTFTTransform pads/truncates to audio_duration*sample_rate samples
 task_type: audio_speechenhancement
-common:
-  capture_log: true  # capture stdout into a timestamped run.log for stage-by-stage compile logs
 dataloader:
   name: speech_enhancement_dataloader
   path: ./data/datasets/VoiceBank-DEMAND-16k
