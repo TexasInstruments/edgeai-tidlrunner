@@ -27,10 +27,10 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 """
-vla-eval model server backed by UnifiedInference (SmolVLA ONNX pipeline).
+vla-eval model server backed by VLAInference.
 
 Mirrors edgeai-lm-benchmark ti_vla_benchmark/servers/smolvla_onnx.py, but the
-ONNX pipeline itself lives in UnifiedInference.generate_actions().
+ONNX pipeline itself lives in VLAInference.generate_actions().
 """
 
 from typing import Any, Dict
@@ -135,7 +135,7 @@ _patch_robosuite_mujoco3_compat()
 
 
 class OnnxVLAEval(PredictModelServer):
-    """vla-eval model server wrapping UnifiedInference.generate_actions()."""
+    """vla-eval model server wrapping VLAInference.generate_actions()."""
 
     def __init__(
         self,
@@ -144,9 +144,9 @@ class OnnxVLAEval(PredictModelServer):
         execution_horizon: int = 16,
         send_state: bool = True,
     ):
-        from edgeai_tidlrunner.runner.lm.blocks.inference.unified_inference import UnifiedInference
+        from edgeai_tidlrunner.runner.lm.blocks.inference.vla_inference import VLAInference
 
-        self.engine = UnifiedInference(pipeline_config_path)
+        self.engine = VLAInference(pipeline_config_path)
         self.cfg = self.engine.cfg
         if self.cfg.task != "vla":
             raise ValueError(f"OnnxVLAEval needs a task=vla pipeline config, got '{self.cfg.task}'")
