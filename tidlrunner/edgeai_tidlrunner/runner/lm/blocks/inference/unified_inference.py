@@ -46,6 +46,11 @@ from .loader import OnnxComponentLoader
 from .utils import PromptFormatter, KVCacheManager, PositionIDsBuilder, TokenSampler, ImagePreprocessor
 
 
+def _image_component(components: Dict[str, Any]) -> Dict[str, Any]:
+    """The component that names the preprocessor plugin: vision_encoder, or vae_encoder for Cosmos3."""
+    return components.get("vision_encoder") or components.get("vae_encoder") or {}
+
+
 # ---------------------------------------------------------------------------
 # UnifiedInference — orchestrates config, loader, and utils
 # ---------------------------------------------------------------------------
@@ -75,7 +80,7 @@ class UnifiedInference:
         # 3. Load per-model preprocessor plugin (NumPy fallback for VLM image prep)
         self._preprocess_plugin = self._load_preprocess_plugin(self.cfg)
         if self._preprocess_plugin:
-            _pp_name = self.cfg.components.get("vision_encoder", {}).get("preprocessor", "")
+            _pp_name = _image_component(self.cfg.components).get("preprocessor", "")
             print(f"[Preprocess] loaded blocks/preprocess/{_pp_name}.py ✓")
 
         # 4. Load HF tokenizer (+ AutoProcessor for VLMs), then fill in
@@ -109,12 +114,16 @@ class UnifiedInference:
             # GR00T N1.7 tokenizes inside its own preprocessor (chat template + image tokens)
             self._gr00t_pre = self._preprocess_plugin.Gr00tN17Preprocessor(self.cfg.model_dir, self.cfg.vla_config)
             return
+        if self._is_cosmos3():
+            # Cosmos3 builds its canvas, JSON prompt and tokens in its own preprocessor
+            self._cosmos3_pre = self._preprocess_plugin.Cosmos3EdgePreprocessor(self.cfg.model_dir, self.cfg.vla_config)
+            return
         # The export directory has no tokenizer files; load by name from vla_config.
         self.tokenizer = AutoTokenizer.from_pretrained(
             self.cfg.vla_config["tokenizer_name"], padding_side="right")
 
     def _vla_preprocessor(self) -> str:
-        return self.cfg.components["vision_encoder"].get("preprocessor", "")
+        return _image_component(self.cfg.components).get("preprocessor", "")
 
     def _is_smolvla(self) -> bool:
         return self._vla_preprocessor() == "smolvla"
@@ -124,6 +133,9 @@ class UnifiedInference:
 
     def _is_gr00t(self) -> bool:
         return self._vla_preprocessor() == "gr00t_n17"
+
+    def _is_cosmos3(self) -> bool:
+        return self._vla_preprocessor() == "cosmos3_edge"
 
     @staticmethod
     def _load_preprocess_plugin(cfg: ModelZooConfig):
@@ -136,7 +148,7 @@ class UnifiedInference:
 
         Returns the loaded module, or None if no preprocessor is configured.
         """
-        name = cfg.components.get("vision_encoder", {}).get("preprocessor")
+        name = _image_component(cfg.components).get("preprocessor")
         if not name:
             return None
         # unified_inference.py lives in lmdemo_/; models/ is three levels up:
@@ -334,6 +346,9 @@ class UnifiedInference:
         """VLA path: returns the denormalized action chunk [chunk_size, action_dim]."""
         cfg, run = self.cfg, self._run_component
 
+        if self._is_cosmos3():          # video-diffusion policy: own UniPC loop, no state input
+            return self._generate_actions_cosmos3(images, task)
+
         if state is None:
             state = np.zeros(cfg.vla_config["state_dim"], dtype=np.float32)
         state = np.asarray(state, dtype=np.float32).reshape(1, -1)
@@ -362,6 +377,48 @@ class UnifiedInference:
             actions = actions + dt * velocity
 
         return run("action_denormalizer", action_padded=actions)["action"][0]
+
+    def _generate_actions_cosmos3(self, images: Any, task: str) -> np.ndarray:
+        """
+        Cosmos3-Edge-Policy (mirrors LeRobot's OmniMoTModel.generate; cosmos3_edge_policy/onnxrt_inference.py for the
+        ONNX I/O). The first latent frame is the (clean) VAE latent of the camera canvas, the other frames and all
+        actions are sampled with UniPC. The text K/V cache is computed once; every step runs
+        diffusion_preprocessing -> diffusion_transformer -> diffusion_decoder (one conditional branch, no guidance).
+        Returns the LIBERO action chunk [chunk_size, 7].
+        """
+        cfg, run = self.cfg, self._run_component
+        vla = cfg.vla_config
+        pre = self._cosmos3_pre(images, task)
+        lat_h, lat_w = pre["latent_hw"]
+
+        # condition frame: VAE latent of the padded canvas, cropped to the content grid
+        cond = run("vae_encoder", pixel_values=pre["pixel_values"])["cond_latent"][..., :lat_h, :lat_w]
+        text = run("text_encoder", input_ids=pre["input_ids"])          # und_k_i / und_v_i, the transformer's inputs
+        n_text = np.array([pre["input_ids"].shape[1]], dtype=np.int64)
+
+        # x_t = noise everywhere except the condition frame, which keeps its clean latent
+        video = self.rng.standard_normal((1, cond.shape[1], pre["latent_frames"], lat_h, lat_w)).astype(np.float32)
+        video[:, :, :1] = cond
+        orig_dim = vla["original_action_dim"]
+        actions = self.rng.standard_normal((vla["chunk_size"], vla["max_action_dim"])).astype(np.float32)
+        actions[:, orig_dim:] = 0.0
+
+        make = self._preprocess_plugin.UniPCFlowScheduler
+        video_sched = make(cfg.num_denoise_steps, vla["sampling_shift"], vla["num_train_timesteps"])
+        action_sched = make(cfg.num_denoise_steps, vla["sampling_shift"], vla["num_train_timesteps"])
+        for t in video_sched.timesteps:
+            pp = run("diffusion_preprocessing", noisy_vision_latent=video, action_tokens=actions[None],
+                     timestep=np.array([t], dtype=np.float32), n_text=n_text)
+            gen_out = run("diffusion_transformer", gen=pp["gen"], position_ids_gen=pp["position_ids_gen"],
+                          **text)["gen_out"]
+            out = run("diffusion_decoder", gen_out=gen_out[0])
+            video_vel, action_vel = out["vision_velocity"], out["action_velocity"].copy()
+            video_vel[:, :, :1] = 0.0                      # the condition frame is not integrated
+            action_vel[:, orig_dim:] = 0.0                 # nor are the padded action channels
+            video = video_sched.step(video_vel, video)
+            actions = action_sched.step(action_vel, actions)
+
+        return self._cosmos3_pre.postprocess_actions(actions)
 
     def _tokenize_vla(self, text: str) -> Dict[str, np.ndarray]:
         return self.tokenizer(text, max_length=self.cfg.tokenizer_max_length, truncation=True,

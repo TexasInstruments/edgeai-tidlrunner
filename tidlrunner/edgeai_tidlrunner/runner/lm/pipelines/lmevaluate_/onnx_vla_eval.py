@@ -185,7 +185,7 @@ class OnnxVLAEval(PredictModelServer):
                 raise KeyError("send_state=True but 'states' not in observation")
             state = np.asarray(obs["states"], dtype=np.float32)
         actions = self.engine.generate_actions(images, obs["task_description"], state)
-        if self.cfg.components["vision_encoder"].get("preprocessor") == "gr00t_n17":
+        if self.engine._vla_preprocessor() == "gr00t_n17":
             # GR00T LIBERO gripper is 0=close, 1=open; vla-eval expects close-positive in [-1, 1]
             # (same mapping as Isaac-GR00T's LiberoEnv: normalize_gripper_action + invert_gripper_action)
             actions = actions.copy()

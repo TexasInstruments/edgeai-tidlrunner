@@ -286,7 +286,8 @@ def _build_vla_components(base_dir: Path, names, preprocessor: str) -> Dict[str,
         if (base_dir / (onnx_file + ".data")).exists():
             comp["external_data"] = True
         components[name] = comp
-    components["vision_encoder"]["preprocessor"] = preprocessor
+    # The preprocessor plugin is named on the image-side component: vision_encoder, or vae_encoder (Cosmos3)
+    components["vision_encoder" if "vision_encoder" in components else "vae_encoder"]["preprocessor"] = preprocessor
     return components
 
 def _smolvla_vla_config(base_dir: Path, hf_cfg: Dict, stats: Dict) -> Dict[str, Any]:
@@ -368,11 +369,63 @@ def _gr00t_vla_config(base_dir: Path, hf_cfg: Dict, stats: Dict) -> Dict[str, An
         "embodiment_id":        GR00T_EMBODIMENT_IDS[tag],
     }
 
+# Cosmos3-Edge-Policy: video-diffusion policy. The text encoder (K/V cache), VAE and three diffusion
+# modules replace the SmolVLA components; there is no action_denormalizer.onnx.
+COSMOS3_COMPONENTS = ["vae_encoder", "text_encoder", "diffusion_preprocessing",
+                      "diffusion_transformer", "diffusion_decoder"]
+
+# The LIBERO action processor (not stored in policy_postprocessor.json) turns the model's 10-D action
+# [dpos(3), rot6d(6), gripper] into the environment command [dpos(3), axis-angle(3), gripper].
+COSMOS3_LIBERO_ACTION_DIM = 7
+
+# UniPC steps per action chunk. Fixed here instead of config.json's num_inference_steps (30): 4 is the
+# reference script's default and keeps a chunk fast enough for the benchmark.
+COSMOS3_NUM_DENOISE_STEPS = 4
+
+def _cosmos3_vla_config(base_dir: Path, hf_cfg: Dict, stats: Dict) -> Dict[str, Any]:
+    """Sizes and sampling settings come from config.json; canvas / prompt / tokenizer from policy_preprocessor.json.
+
+    Action un-normalization is QUANTILES (q01/q99 in the postprocessor .safetensors); the file name is stored,
+    the numbers are read at runtime.
+    """
+    steps = {st["registry_name"]: st for st in _load_json(base_dir / "policy_preprocessor.json").get("steps", [])}
+    canvas, prompt, tok = (steps[n]["config"] for n in
+                           ("cosmos3_video_canvas_processor", "cosmos3_prompt_processor", "cosmos3_tokenizer_processor"))
+    if prompt["use_state"] or hf_cfg.get("use_state"):
+        raise ValueError("Cosmos3 with use_state=True is not supported (the state action token changes the ONNX I/O)")
+    stats_file = next((st["state_file"] for st in _load_json(base_dir / "policy_postprocessor.json").get("steps", [])
+                       if st.get("registry_name") == "unnormalizer_processor"), None)
+    if stats_file is None or not (base_dir / stats_file).exists():
+        raise FileNotFoundError(f"unnormalizer_processor state file not found in {base_dir} ({stats_file})")
+
+    height, width = canvas["view_size"]
+    return {
+        "chunk_size":             hf_cfg["chunk_size"],
+        "num_action_steps":       hf_cfg["n_action_steps"],
+        "max_action_dim":         hf_cfg["max_action_dim"],
+        "original_action_dim":    hf_cfg["output_features"]["action"]["shape"][0],
+        "action_dim":             COSMOS3_LIBERO_ACTION_DIM,
+        "num_denoise_steps":      COSMOS3_NUM_DENOISE_STEPS,
+        "guidance_scale":         hf_cfg["guidance_scale"],
+        "sampling_shift":         hf_cfg["sampling_shift"],
+        "num_train_timesteps":    hf_cfg["num_train_timesteps"],
+        "fps":                    prompt["fps"],
+        "view_description":       prompt["view_description"],
+        "temporal_compression":   canvas["temporal_compression"],
+        "spatial_compression":    canvas["spatial_compression"],
+        "tokenizer_name":         tok["tokenizer_name"],      # local folder next to config.json
+        "image_width":            width,
+        "image_height":           height,
+        "image_keys":             canvas["camera_keys"],
+        "action_stats_file":      stats_file,
+    }
+
 # model_type -> (components, preprocessor, vla_config builder)
 VLA_MODELS = {
     "smolvla":   (VLA_BASE_COMPONENTS, "smolvla",   _smolvla_vla_config),
     "pi05":      (PI05_COMPONENTS,     "pi05",      _pi05_vla_config),
     "gr00tn1d7": (VLA_BASE_COMPONENTS, "gr00t_n17", _gr00t_vla_config),
+    "cosmos3_edge": (COSMOS3_COMPONENTS, "cosmos3_edge", _cosmos3_vla_config),
 }
 
 def _build_vla_config(base_dir: Path, model_type: str) -> Dict[str, Any]:
