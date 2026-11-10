@@ -1,6 +1,5 @@
-# YAMNet sound classification
+# YAMNet sound classification -- TVM runtime (tvmrt) AM62D (C7x TIDL offload)
 # Usage: tidlrunner-cli {compile,infer,evaluate} --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_config.yaml
-
 task_type: audio_classification
 dataloader:
   name: audio_classification_dataloader
@@ -30,8 +29,8 @@ preprocess:
     patch_frames: 96
 postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 session:
-  session_name: onnxrt
-  target_device: AM62A
+  session_name: tvmrt
+  target_device: AM62D
   tidl_offload: true
   input_optimization: false  # disable image-specific input normalization
   input_mean: null  # override image default
@@ -42,12 +41,12 @@ session:
     advanced_options:calibration_frames: 100
     advanced_options:calibration_iterations: 2
   model_path: yamnet.onnx
-  model_id: ac-0200
+  model_id: ac-0201
   input_details: null
   output_details: null
   num_inputs: 1
 model_info:
   metric_reference:
     accuracy_top1%: 54.0  # INT8 TIDL (tidl_offload=1), fold-10, 837 samples, AudioSet→US8K mapping
-  compact_name: yamnet
+  compact_name: yamnet_tvmrt
   shortlisted: true

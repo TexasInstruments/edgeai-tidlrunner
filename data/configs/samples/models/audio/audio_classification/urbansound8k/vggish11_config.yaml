@@ -1,6 +1,5 @@
-# VGGish11 sound classification
+# VGGish11 sound classification -- TVM runtime (tvmrt) AM62D (C7x TIDL offload)
 # Usage: tidlrunner-cli {compile,infer,evaluate} --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_config.yaml
-
 task_type: audio_classification
 dataloader:
   name: audio_classification_dataloader
@@ -29,8 +28,8 @@ preprocess:
     target_frames: 126
 postprocess: {}  # uses shared STFT params from preprocess.stft (input_format, window, center) via GenericISTFTTransform
 session:
-  session_name: onnxrt
-  target_device: AM62A
+  session_name: tvmrt
+  target_device: AM62D
   tidl_offload: true
   input_optimization: false  # disable image-specific input normalization
   input_mean: null  # override image default
@@ -41,12 +40,12 @@ session:
     advanced_options:calibration_frames: 100
     advanced_options:calibration_iterations: 2
   model_path: vggish11.onnx
-  model_id: ac-0100
+  model_id: ac-0101
   input_details: null
   output_details: null
   num_inputs: 1
 model_info:
   metric_reference:
     accuracy_top1%: 77.0  # TIDL INT8 (tidl_offload=1), fold-10, 837 samples
-  compact_name: vggish11
+  compact_name: vggish11_tvmrt
   shortlisted: true

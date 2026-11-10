@@ -1,6 +1,6 @@
 # Audio Models and Datasets (AM62D)
 
-This guide covers how to run audio model pipelines in **edgeai-tidlrunner** on **AM62D** — sound classification and speech enhancement. AM62D compiles through the **TVM runtime** (`session_name: tvmrt`), offloading supported layers to the C7x DSP; these pipelines use the `*_tvmrt_config.yaml` configs.
+This guide covers how to run audio model pipelines in **edgeai-tidlrunner** on **AM62D** — sound classification and speech enhancement. AM62D compiles through the **TVM runtime** (`session_name: tvmrt`), offloading supported layers to the C7x DSP; these pipelines use the `*_config.yaml` configs.
 
 ## Supported Models
 
@@ -106,18 +106,18 @@ data/configs/samples/models/audio/
 
 ## Config File Locations
 
-Each model has a single config file used for all pipelines (compile, infer, evaluate). AM62D uses the `*_tvmrt_config.yaml` variants (GTCRN is ARM-only, so it has no `tvmrt` variant):
+Each model has a single config file used for all pipelines (compile, infer, evaluate). AM62D uses the TVM runtime configs (GTCRN is ARM-only and uses a different runtime):
 
 ```
 data/configs/samples/models/audio/
   audio_classification/
     urbansound8k/
-      vggish11_tvmrt_config.yaml
-      yamnet_tvmrt_config.yaml
+      vggish11_config.yaml
+      yamnet_config.yaml
   speech_enhancement/
     voicebank_demand_16k/
       gtcrn_dns3_config.yaml
-      gcrn_g16_fixed_4sec_tvmrt_config.yaml   # base gcrn_fixed_4sec_tvmrt_config.yaml also present
+      gcrn_g16_fixed_4sec_config.yaml   # base gcrn_fixed_4sec_config.yaml also present
 ```
 
 ## Running Pipelines
@@ -129,7 +129,7 @@ To run `infer` on the AM62D EVM instead of host emulation, activate the EVM venv
 ### VGGish11 — Sound Classification
 
 ```bash
-CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_config.yaml
 tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
 tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
@@ -138,7 +138,7 @@ tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ### YAMNet — Sound Classification
 
 ```bash
-CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_config.yaml
 tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
 tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
@@ -155,10 +155,10 @@ tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 
 ### GCRN — Speech Enhancement
 
-GCRN compile takes much longer than the classifiers (INT16 calibration dominates; see `advanced_options:calibration_frames` and `calibration_iterations` in the config). Use the GPU TIDL tools if you have them. The same commands work for the `gcrn_g16_fixed_4sec_tvmrt_config.yaml` variant (set `CFG` to it).
+GCRN compile takes much longer than the classifiers (INT16 calibration dominates; see `advanced_options:calibration_frames` and `calibration_iterations` in the config). Use the GPU TIDL tools if you have them. The same commands work for the `gcrn_g16_fixed_4sec_config.yaml` variant (set `CFG` to it).
 
 ```bash
-CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml
 tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 tidlrunner-cli infer    --config_path "$CFG" --target_device AM62D
 tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
@@ -232,4 +232,4 @@ preprocess:
 - **VGGish11**: FP32 model; TIDL quantizes to INT8 via the TVM runtime at compile time (`tidl_offload: true`).
 - **YAMNet**: FP32 model; TIDL quantizes to INT8 via the TVM runtime at compile time (`tidl_offload: true`).
 - **GCRN**: Offloads to the AM62D C7x at 16-bit (`tensor_bits: 16`, `tidl_offload: true`) — an AM62D feasibility flow via the TVM runtime.
-- **GTCRN**: Dynamic time axis (`T`) and unsupported operators; runs on ARM Cortex-A via ONNX Runtime (`tidl_offload: false`), so there is no `tvmrt` config.
+- **GTCRN**: Dynamic time axis (`T`) and unsupported operators; runs on ARM Cortex-A via ONNX Runtime (`tidl_offload: false`), so its config uses `session_name: onnxrt` instead of `tvmrt`.

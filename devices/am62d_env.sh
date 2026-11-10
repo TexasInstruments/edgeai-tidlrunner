@@ -22,7 +22,7 @@
 # Usage:
 #   pyenv activate tidlrunner-am62d
 #   source devices/am62d_env.sh   # or: AM62D_TIDL_TOOLS=gpu source devices/am62d_env.sh
-#   CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
+#   CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_config.yaml
 #   tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 #   tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 

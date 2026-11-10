@@ -51,7 +51,7 @@ source devices/am62d_env.sh
 Always pass `--target_device AM62D`; the CLI default is AM62A.
 
 ```bash
-CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/audio_classification/urbansound8k/yamnet_config.yaml
 tidlrunner-cli compile  --config_path "$CFG" --target_device AM62D
 tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 ```
@@ -124,7 +124,7 @@ The setup script activates the venv only inside its own process. In every new EV
 ```bash
 source ~/venv/tidlrunner/bin/activate    # or $TIDLRUNNER_EVM_VENV/bin/activate if you overrode the path
 cd /opt/edgeai-tidlrunner
-CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_tvmrt_config.yaml
+CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml
 tidlrunner-cli infer --config_path "$CFG" --target_device AM62D --num_frames 3
 ```
 
