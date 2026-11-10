@@ -21,7 +21,8 @@ preprocess:
 postprocess:
   save_output: false  # set true (or --save_output True) to write enhanced .wav to <run_dir>/outputs
   # iSTFT params are shared with preprocess.stft (input_format, window, center) via GenericISTFTTransform
-model_surgery: false
+model_surgery:
+  enable: false
 session:
   session_name: onnxrt
   target_device: AM62A
