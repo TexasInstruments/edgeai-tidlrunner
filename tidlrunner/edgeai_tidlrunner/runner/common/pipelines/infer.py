@@ -197,7 +197,9 @@ class InferModel(CompileModelBase):
         display_step = common_kwargs['display_step']
         display_step = math.ceil(display_step * num_frames) if isinstance(display_step, float) else display_step
         tqdm_obj = tqdm.tqdm(range(num_frames))
-        for input_index in range(num_frames):
+        start_frame = common_kwargs.get('start_frame', 0)
+        end_frame = min(len(self.dataloader), start_frame + num_frames)
+        for input_index in range(start_frame, end_frame):
             run_dict = self._run_frame(input_index)
             run_data.append(run_dict)
             if input_index % display_step == 0:

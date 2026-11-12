@@ -249,7 +249,9 @@ class CompileModel(CompileModelBase):
         run_data = []
         print(f'INFO: running model import {self.model_path}')
         calibration_frames = runtime_options['advanced_options:calibration_frames']
-        for input_index in range(min(len(self.dataloader), calibration_frames)):
+        start_frame = common_kwargs.get('start_frame', 0)
+        end_frame = min(len(self.dataloader), start_frame + calibration_frames)
+        for input_index in range(start_frame, end_frame):
             print(f'INFO: import frame: {input_index}')
             run_dict = self._run_frame(input_index)
             run_data.append(run_dict)

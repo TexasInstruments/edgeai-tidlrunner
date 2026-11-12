@@ -87,6 +87,7 @@ SETTINGS_DEFAULT['commands.compile'] = SETTINGS_DEFAULT['common.basic'] | SETTIN
     'task_type':                {'dest': 'common.task_type', 'default': None, 'type': str, 'metavar': 'value', 'help': 'type of AI task (classification, detection, segmentation etc.)'},
     'task_name':                {'dest': 'common.task_name', 'default': None, 'type': str, 'metavar': 'value', 'help': 'specific name of the task (if any)'},
     'num_frames':               {'dest': 'common.num_frames', 'default': 10, 'type': int, 'metavar': 'value', '_gui':True, 'help': 'number of frames to process'},
+    'start_frame':               {'dest': 'common.start_frame', 'default': 0, 'type': int, 'metavar': 'value', '_gui':True, 'help': 'starting frame index'},
     'input_dataset':            {'dest': 'common.input_dataset', 'default': None, 'type': utils.str_or_none, 'metavar': 'value', 'help': 'name of the input dataset - to override  dataloader settings (if needed) based on the dataset_type_dict mapping - OPTIONAL'},
     'display_step':             {'dest': 'common.display_step', 'default': 0.1, 'type': str, 'metavar': 'value', 'help': 'interval for displaying progress information'},
     'upgrade_config':           {'dest': 'common.upgrade_config', 'default': True, 'type': str, 'metavar': 'value', 'help': 'upgrade edgeai-benchmark config to work with tidlrunner'},

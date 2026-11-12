@@ -76,6 +76,10 @@ class InferEvaluate(infer.InferModel):
             #
         #
 
+        start_frame = common_kwargs.get('start_frame', 0)
+        if start_frame != 0:
+            print(f'WARNING: given start_frame={start_frame}, start_frame != 0 is not yet supported for accuracy evaluation - accuracy may be incorrect.')
+
         outputs = super()._run()
         run_data = self.get_run_data()
 
