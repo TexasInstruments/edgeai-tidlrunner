@@ -494,7 +494,7 @@ modelinspector.json
 | Field | Meaning |
 |-------|---------|
 | `runtime` | `tidl_rt` or `tvm_rt` |
-| `subgraph_id`, `tidl_tool_version`, `tensor_bits`, `total_gmacs`, `num_layers` | Subgraph summary |
+| `subgraph_id`, `tensor_bits`, `total_gmacs`, `num_layers` | Subgraph summary |
 | `performance_source` | `pc_simulation` (estimated) or `evm_hardware` (measured) |
 | `inputs`, `outputs` | Subgraph boundary tensors |
 | `layers` | List of layers (below) |

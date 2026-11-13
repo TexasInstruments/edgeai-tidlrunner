@@ -34,32 +34,44 @@ logging.basicConfig(level=logging.INFO, format='%(message)s', force=True)
 logger = logging.getLogger(__name__)
 
 
+def _raw_val(v: Any) -> str:
+    """Lists as [3,3] (no spaces) so the template's key=value parser keeps the whole value."""
+    if isinstance(v, (list, tuple)):
+        return '[' + ','.join(_raw_val(x) for x in v) + ']'
+    return str(v)
+
+
 def generate_raw_text_from_parameters(layer_index: int, layer_type: str, layer_name: str,
                                       parameters: Dict, gmacs: float) -> str:
     """Generate formatted raw_text from layer parameters for display in analysis tab"""
     lines = []
     lines.append(f"Layer {layer_index}: {layer_type} \"{layer_name}\"")
 
-    # Add key parameters
+    # Scalars first, then the named sections, then Outputs last: the template parser keeps the
+    # current section until the next header, so plain key=value lines must not follow a section.
     for key, value in parameters.items():
-        if key == 'outputs':
-            lines.append("  Outputs:")
-            for i, out in enumerate(value):
-                if isinstance(out, dict) and 'dims' in out:
-                    dims_str = str(out['dims'])
-                    lines.append(f"    [{i}] numDim={out.get('numDim', len(out['dims']))} dims={dims_str}")
-                    if 'elementType' in out:
-                        lines.append(f"         elementType={out['elementType']}")
-        elif key == 'actParams':
-            lines.append("  actParams:")
+        if key in ('outputs', 'actParams', 'clipParams', 'compilerInfo') or isinstance(value, dict):
+            continue
+        lines.append(f"  {key}={_raw_val(value)}")
+
+    for key, value in parameters.items():
+        if key == 'compilerInfo' and isinstance(value, dict):
+            lines.append("  Graph compiler Info:")
             for k, v in value.items():
-                lines.append(f"     {k}={v}")
-        elif isinstance(value, dict):
+                lines.append(f"     {k}:{v}")
+        elif isinstance(value, dict) and key != 'outputs':
             lines.append(f"  {key}:")
             for k, v in value.items():
-                lines.append(f"     {k}={v}")
-        else:
-            lines.append(f"  {key}={value}")
+                lines.append(f"     {k}={_raw_val(v)}")
+
+    outputs = parameters.get('outputs')
+    if outputs:
+        lines.append("  Outputs:")
+        for i, out in enumerate(outputs):
+            if not isinstance(out, dict):
+                continue
+            rest = ' '.join(f"{k}={_raw_val(v)}" for k, v in out.items() if k != 'index')
+            lines.append(f"    [{out.get('index', i)}] {rest}")
 
     # Add GMACS info
     if gmacs > 0:
@@ -984,7 +996,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                     'layer_type': layer_type,
                     'layer_name': layer_name,
                     'tensor_bits': tidl_layer.get('tensor_bits'),
-                    'parameters': tidl_layer.get('parameters', {}),
+                    # 'parameters' is not shipped to the page: raw_text below carries the same data
                     'properties': format_layer_properties(tidl_layer.get('parameters', {})),
                     'macs': 0,
                     'gmacs': tidl_layer.get('gmacs', 0.0),
@@ -1023,7 +1035,6 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
                         'layer_index': layer_index,
                         'layer_type': layer_type,
                         'layer_name': layer_name,
-                        'parameters': parameters,
                         'macs': 0,
                         'gmacs': gmacs,
                         'onnx_node_indices': onnx_node_indices,
@@ -1499,15 +1510,15 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
 
     # Convert data to JSON strings for template injection
     logger.debug("\nConverting data to JSON strings...")
-    model_json = json.dumps(model_data, indent=2)
-    subgraph_json = json.dumps(subgraph_data, indent=2)
-    tidl_json = json.dumps(tidl_data, indent=2)
-    overview_json = json.dumps(overview_data, indent=2)
-    metrics_json = json.dumps(metrics_data, indent=2)
-    config_json = json.dumps(config_data, indent=2)
-    cycles_json = json.dumps(cycles_data, indent=2)
-    memory_json = json.dumps(memory_data, indent=2)
-    tree_json = json.dumps(tree_structure, indent=2)
+    model_json = json.dumps(model_data, separators=(',', ':'))
+    subgraph_json = json.dumps(subgraph_data, separators=(',', ':'))
+    tidl_json = json.dumps(tidl_data, separators=(',', ':'))
+    overview_json = json.dumps(overview_data, separators=(',', ':'))
+    metrics_json = json.dumps(metrics_data, separators=(',', ':'))
+    config_json = json.dumps(config_data, separators=(',', ':'))
+    cycles_json = json.dumps(cycles_data, separators=(',', ':'))
+    memory_json = json.dumps(memory_data, separators=(',', ':'))
+    tree_json = json.dumps(tree_structure, separators=(',', ':'))
 
     # Performance source + per-field availability flags for conditional HTML rendering.
     # The template uses these to hide charts / toggle-buttons with no backing data.
@@ -1580,7 +1591,7 @@ def generate_html(json_data: Dict[str, Any], template_path: str, output_path: st
         'evm_accuracy':  evm_accuracy,
         'evm_timing':    evm_timing,
     }
-    perf_availability_json = json.dumps(perf_availability, indent=2)
+    perf_availability_json = json.dumps(perf_availability, separators=(',', ':'))
 
     logger.debug(f"  model_json: {len(model_json) / 1024:.2f} KB")
     logger.debug(f"  subgraph_json: {len(subgraph_json) / 1024:.2f} KB")

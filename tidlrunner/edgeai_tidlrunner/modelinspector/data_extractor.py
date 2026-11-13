@@ -827,6 +827,25 @@ class TIDLSubgraphParser:
         # both claim the same ONNX node.
         self.owned_onnx_nodes = set()
 
+    def _load_layer_info_full_names(self, subgraph_id: int) -> Dict[int, str]:
+        """layer index -> full output tensor name from layer_info.txt.
+
+        The netLog "Out Data Name" column is fixed-width and cuts long names from the
+        left (e.g. "ckbone/input_stem/.../HardSwish_output_0"), so they never match a real
+        tensor name. layer_info.txt ("<idx> <idx> <full name>") keeps the full name."""
+        names = {}
+        path = resolve_subgraph_path(self.base_dir, subgraph_id, '.bin.layer_info.txt')
+        if os.path.exists(path):
+            try:
+                with open(path, 'r') as f:
+                    for line in f:
+                        parts = line.rstrip('\n').split(' ', 2)
+                        if len(parts) == 3 and parts[0].isdigit():
+                            names[int(parts[0])] = parts[2].strip()
+            except Exception as e:
+                logger.debug(f"Warning: Failed to parse layer_info file: {e}")
+        return names
+
     def _parse_layer_info_file(self, subgraph_id: int) -> Dict[int, str]:
         """Parse netLog file to get TIDL layer index → ONNX tensor mapping
 
@@ -875,6 +894,12 @@ class TIDLSubgraphParser:
                                     continue
         except Exception as e:
             logger.debug(f"Warning: Failed to parse netLog file: {e}")
+
+        full_names = self._load_layer_info_full_names(subgraph_id)
+        for idx, name in list(mapping.items()):
+            full = full_names.get(idx)
+            if full and full != name and full.endswith(name):
+                mapping[idx] = full
 
         return mapping
 
@@ -945,7 +970,7 @@ class TIDLSubgraphParser:
         if not text or not text.strip():
             return
 
-        for param_match in re.finditer(r'(\w+(?:/\w+)?)=([^\s]+)', text):
+        for param_match in re.finditer(r'(\w+(?:/\w+)*)=([^\s]+)', text):
             param_key = param_match.group(1)
             param_val = param_match.group(2)
 
@@ -956,7 +981,7 @@ class TIDLSubgraphParser:
             else:
                 output_dict[param_key] = param_val
 
-        for array_match in re.finditer(r'(\w+(?:/\w+)?)=\[([^\]]+)\]', text):
+        for array_match in re.finditer(r'(\w+(?:/\w+)*)=\[([^\]]+)\]', text):
             array_key = array_match.group(1)
             array_val = array_match.group(2)
 
@@ -965,7 +990,7 @@ class TIDLSubgraphParser:
             except ValueError:
                 output_dict[array_key] = array_val
 
-        for paren_match in re.finditer(r'(\w+(?:/\w+)?)\(([^)]+)\)', text):
+        for paren_match in re.finditer(r'(\w+(?:/\w+)*)\(([^)]+)\)', text):
             paren_key = paren_match.group(1)
             paren_val = paren_match.group(2)
             output_dict[paren_key] = f"({paren_val})"
@@ -1207,7 +1232,10 @@ class TIDLSubgraphParser:
             # Claim these ONNX nodes for this TIDL layer so no later layer
             # (in this subgraph or a later-processed subgraph) can re-absorb
             # them via trace_backwards above.
-            self.owned_onnx_nodes.update(fused_indices)
+            # A single node is not a fusion; leave it unclaimed so the normal 1-to-1
+            # netLog mapping (which skips owned nodes) can still assign it.
+            if len(fused_indices) > 1:
+                self.owned_onnx_nodes.update(fused_indices)
 
             # Get ONNX node names
             fused_names = []
@@ -1264,70 +1292,106 @@ class TIDLSubgraphParser:
 
         current_section = None
         current_output = None
+        P = layer_info['parameters']
+        kv_re = re.compile(r'(\w+(?:/\w+)*)[:=]([^\s]+)')
+        info_re = re.compile(r'(\w+(?:\([^)]*\))?):([^\s]+)')
+
+        def _num(v):
+            if re.fullmatch(r'-?\d+', v):
+                return int(v)
+            if re.fullmatch(r'-?\d+\.\d*', v):
+                return float(v)
+            return v
+
+        def _fill(section_name, text, regex):
+            sec = P.setdefault(section_name, {})
+            for m in regex.finditer(text):
+                sec[m.group(1)] = m.group(2)
 
         for line in lines[1:]:
             line = line.strip()
+            # A stray ", " can prefix a section header (e.g. ", actParams:" on Slice layers)
+            if line.startswith(','):
+                line = line[1:].strip()
             if not line:
                 continue
 
             if line.startswith('actParams:'):
                 current_section = 'actParams'
-                layer_info['parameters']['actParams'] = {}
-                remainder = line[len('actParams:'):].strip()
-                if remainder:
-                    for param_match in re.finditer(r'(\w+(?:/\w+)?)[:=]([^\s]+)', remainder):
-                        param_key = param_match.group(1)
-                        param_val = param_match.group(2)
-                        layer_info['parameters']['actParams'][param_key] = param_val
+                _fill('actParams', line[len('actParams:'):], kv_re)
                 continue
-            elif line.startswith('Outputs:'):
+            if line.startswith('clipParams:'):
+                current_section = 'clipParams'
+                _fill('clipParams', line[len('clipParams:'):], kv_re)
+                continue
+            if line.startswith('Graph compiler Info:'):
+                current_section = 'compilerInfo'
+                _fill('compilerInfo', line[len('Graph compiler Info:'):], info_re)
+                continue
+            if line.startswith('Outputs:'):
                 current_section = 'outputs'
-                if 'outputs' not in layer_info['parameters']:
-                    layer_info['parameters']['outputs'] = []
+                if 'outputs' not in P:
+                    P['outputs'] = []
 
                 remainder = line[len('Outputs:'):].strip()
                 if remainder:
                     output_match = re.match(r'\[(\d+)\]', remainder)
                     if output_match:
                         current_output = {'index': int(output_match.group(1))}
-                        layer_info['parameters']['outputs'].append(current_output)
+                        P['outputs'].append(current_output)
                         remainder = remainder[output_match.end():].strip()
-                    elif not layer_info['parameters']['outputs']:
+                    elif not P['outputs']:
                         current_output = {'index': 0}
-                        layer_info['parameters']['outputs'].append(current_output)
+                        P['outputs'].append(current_output)
                     else:
-                        current_output = layer_info['parameters']['outputs'][-1]
+                        current_output = P['outputs'][-1]
 
                     if remainder:
                         self._parse_output_params(remainder, current_output)
                 continue
 
+            # Tail lines of the node, after the Outputs block
+            ids_match = re.match(r'(Input IDs|Output ID):\s*(.*)$', line)
+            if ids_match:
+                vals = [int(x) for x in re.findall(r'-?\d+', ids_match.group(2))]
+                if ids_match.group(1) == 'Input IDs':
+                    P['inputIds'] = vals
+                else:
+                    P['outputId'] = vals[0] if len(vals) == 1 else vals
+                continue
+
             if current_section == 'actParams':
-                for param_match in re.finditer(r'(\w+(?:/\w+)?)[:=]([^\s]+)', line):
-                    param_key = param_match.group(1)
-                    param_val = param_match.group(2)
-                    layer_info['parameters']['actParams'][param_key] = param_val
-
+                _fill('actParams', line, kv_re)
+            elif current_section == 'clipParams':
+                _fill('clipParams', line, kv_re)
+            elif current_section == 'compilerInfo':
+                _fill('compilerInfo', line, info_re)
             elif current_section == 'outputs':
-                if current_output is None:
-                    if not layer_info['parameters']['outputs']:
-                        current_output = {'index': 0}
-                        layer_info['parameters']['outputs'].append(current_output)
-                    else:
-                        current_output = layer_info['parameters']['outputs'][-1]
-
                 output_match = re.match(r'\[(\d+)\]', line)
                 if output_match:
                     current_output = {'index': int(output_match.group(1))}
-                    layer_info['parameters']['outputs'].append(current_output)
+                    P['outputs'].append(current_output)
                     remainder = line[output_match.end():].strip()
                     if remainder:
                         self._parse_output_params(remainder, current_output)
                 else:
+                    if current_output is None:
+                        current_output = {'index': 0}
+                        P['outputs'].append(current_output)
                     self._parse_output_params(line, current_output)
-
             else:
-                self._parse_output_params(line, layer_info['parameters'])
+                # Per-channel arrays: "weightScales[24]:1.0,2.0,..." / "weights:0,1,...(24)".
+                # Kept in full as "v1,v2,...(count)"; the HTML shows them collapsed.
+                arr = re.match(r'(\w+)(?:\[(\d+)\])?:([-\d.eE+,]+)(\.\.\.)?(?:\((\d+)\))?$', line)
+                if arr:
+                    vals = [v for v in arr.group(3).split(',') if v != '']
+                    count = int(arr.group(2) or arr.group(5) or len(vals))
+                    P[arr.group(1)] = ','.join(vals) + ('...' if arr.group(4) else '') + f'({count})'
+                else:
+                    self._parse_output_params(line, P)
+                    # "key:value" tokens on the same line (e.g. "biasQ=0 bias:0x0")
+                    for m in re.finditer(r'(?<![\w/])([A-Za-z]\w*):([^\s,=:]+)', line):
+                        P.setdefault(m.group(1), _num(m.group(2)))
 
         params = layer_info['parameters']
         if 'kernelH/W' in params:
@@ -1544,6 +1608,11 @@ class TIDLSubgraphParser:
         if netlog_filepath and os.path.exists(netlog_filepath):
             netlog_parser = TIDLNetLogParser(netlog_filepath)
             macs_data = netlog_parser.parse()
+            full_names = self._load_layer_info_full_names(subgraph_id)
+            for idx, info in macs_data['layer_macs'].items():
+                full = full_names.get(idx)
+                if full and full != info['output_name'] and full.endswith(info['output_name']):
+                    info['output_name'] = full
 
             for layer in layers:
                 layer_idx = layer['layer_index']
@@ -2913,7 +2982,7 @@ def _merge_compiler_subgraphs(combined_data: Dict[str, Any], compiler_json: Dict
         if not detail:
             missing.append(sg_id)
             continue
-        for key in ('subgraph_id', 'tidl_tool_version', 'tensor_bits',
+        for key in ('subgraph_id', 'tensor_bits',
                     'total_gmacs', 'num_layers', 'layers', 'target_device',
                     'performance_source'):
             if key in detail:
@@ -4742,7 +4811,6 @@ def main(work_dirs_path, output_json_path, extract_activations=False):
             ordered_tidl_subgraph = {
                 'runtime': 'tidl_rt',
                 'subgraph_id': tidl_subgraph['subgraph_id'],
-                'tidl_tool_version': config_data.get('tidl_tool_version', '9.0.0'),
                 'tensor_bits': config_data.get('tensor_bits', 8),
                 'total_gmacs': tidl_subgraph['total_gmacs'],
                 'num_layers': tidl_subgraph['num_layers'],

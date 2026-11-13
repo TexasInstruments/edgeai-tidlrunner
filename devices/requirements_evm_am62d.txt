@@ -47,3 +47,4 @@ munkres
 json_tricks
 plyfile
 xlsxwriter
+bs4
