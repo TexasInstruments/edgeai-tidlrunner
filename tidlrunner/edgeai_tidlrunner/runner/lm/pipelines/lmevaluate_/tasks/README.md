@@ -1,0 +1,2 @@
+Copied from llm-quant 99a21a69399174e9aa013a6b7a329d1bb8c8cb6c
+"Standard" LLM Task set: c4_custom wikitext_custom boolq_custom piqa_custom arc_easy_custom arc_challenge_custom mmlu_redux_custom hellaswag_custom

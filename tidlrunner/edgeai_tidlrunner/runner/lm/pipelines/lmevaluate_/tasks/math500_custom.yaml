@@ -1,0 +1,50 @@
+# Based on lm_eval/tasks/minerva_math/minerva_math500.yaml (+ minerva_math_algebra.yaml)
+task: math500_custom
+dataset_path: HuggingFaceH4/MATH-500
+dataset_name: default
+process_docs: !function minerva_math500_custom_utils.process_docs_minerva_math500_custom
+output_type: generate_until
+training_split: null
+test_split: test
+doc_to_text: !function minerva_math500_custom_utils.doc_to_text_minerva_math500_custom
+process_results: !function minerva_math500_custom_utils.process_results_minerva_math500_custom
+doc_to_target: "{{answer if few_shot is undefined else solution}}"
+generation_kwargs:
+  until:
+    - "Problem:"
+  do_sample: false
+  temperature: 0
+  max_gen_toks: 1024
+metric_list:
+  - metric: exact_match
+    aggregation: mean
+    higher_is_better: true
+  - metric: math_verify
+    aggregation: mean
+    higher_is_better: true
+num_fewshot: 4
+metadata:
+  version: 4.0
+fewshot_config:
+  sampler: first_n
+  samples: !function minerva_math500_custom_utils.list_fewshot_samples_minerva_math500_custom
+
+
+# exact_match / math_verify
+# bf16
+#
+# task                          | Llama-3.2-1B-Instruct | Qwen3-1.7B | gemma-2-2b-it
+# ------------------------------|-----------------------|------------|--------------
+# minerva_math500 (exact_match) | 0.1820                | 0.3620     | 0.2020
+# minerva_math500 (math_verify) | 0.1980                | 0.4380     | 0.2240
+# math500_custom (exact_match)  | TBD                   | TBD        | TBD
+# math500_custom (math_verify)  | TBD                   | TBD        | TBD
+
+# math500_custom: exact_match=0.0000 math_verify=0.1800
+# Saved results to work_dirs/results/llama3/llama3__20261107_150732
+
+# math500_custom: exact_match=0.0000 math_verify=0.5680
+# Saved results to work_dirs/results/qwen3/qwen3__20261107_164505
+
+# math500_custom: exact_match=0.0000 math_verify=0.2360
+# Saved results to work_dirs/results/gemma2/gemma2__20261107_183340

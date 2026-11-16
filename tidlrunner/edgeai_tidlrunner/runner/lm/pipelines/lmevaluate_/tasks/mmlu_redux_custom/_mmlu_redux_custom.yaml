@@ -1,0 +1,34 @@
+# Based on lm_eval/tasks/mmlu-redux/generative/_mmlu.yaml
+group: mmlu_redux_custom
+group_alias: mmlu_redux (custom)
+task:
+  - group: stem
+    task:
+      - mmlu_redux_stem_custom
+    aggregate_metric_list:
+      - metric: acc
+        weight_by_size: true
+  - group: other
+    task:
+      - mmlu_redux_other_custom
+    aggregate_metric_list:
+      - metric: acc
+        weight_by_size: true
+  - group: social sciences
+    task:
+      - mmlu_redux_social_sciences_custom
+    aggregate_metric_list:
+      - metric: acc
+        weight_by_size: true
+  - group: humanities
+    task:
+      - mmlu_redux_humanities_custom
+    aggregate_metric_list:
+      - metric: acc
+        weight_by_size: true
+aggregate_metric_list:
+  - aggregation: mean
+    metric: acc
+    weight_by_size: true
+metadata:
+  version: 5

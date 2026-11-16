@@ -1,0 +1,7 @@
+"dataset_name": "formal_logic"
+"description": "The following are multiple choice questions (with answers) about formal\
+  \ logic.\n\n"
+"tag": "mmlu_redux_humanities_custom"
+"include": "_default_template_yaml"
+"task": "mmlu_redux_formal_logic_custom"
+"task_alias": "formal_logic"

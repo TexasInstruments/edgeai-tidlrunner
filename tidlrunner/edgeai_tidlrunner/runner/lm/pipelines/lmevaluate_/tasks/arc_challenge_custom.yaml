@@ -1,0 +1,29 @@
+# Based on lm_eval/tasks/arc/arc_challenge.yaml (includes arc_easy.yaml)
+# tag:
+#   - ai2_arc  # removed: avoids pulling custom task into stock tag/group
+# MMLU-style prompt: Same as arc_easy
+task: arc_challenge_custom
+dataset_path: allenai/ai2_arc
+dataset_name: ARC-Challenge
+output_type: multiple_choice
+training_split: train
+validation_split: validation
+test_split: test
+doc_to_text: "{{question.strip()}}\n{% for choice in choices.text %}{{choices.label[loop.index - 1]}}. {{choice}}\n{% endfor %}Answer:"
+doc_to_target: "{{choices.label.index(answerKey)}}"
+doc_to_choice: "{{choices.label}}"
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 1.0
+
+# acc
+# bf16
+#
+# task                    | Llama-3.2-1B-Instruct | Qwen3-1.7B | gemma-2-2b-it
+# ------------------------|-----------------------|------------|--------------
+# arc_challenge (acc)     | 0.3473                | 0.3959     | 0.5085
+# arc_challenge (acc_norm)| 0.3754                | 0.4317     | 0.5239
+# arc_challenge_custom    | 0.5503                | 0.7551     | 0.7645

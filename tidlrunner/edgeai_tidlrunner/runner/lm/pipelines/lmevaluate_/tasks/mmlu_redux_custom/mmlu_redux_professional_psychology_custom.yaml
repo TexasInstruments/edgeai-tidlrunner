@@ -1,0 +1,7 @@
+"dataset_name": "professional_psychology"
+"description": "The following are multiple choice questions (with answers) about professional\
+  \ psychology.\n\n"
+"tag": "mmlu_redux_social_sciences_custom"
+"include": "_default_template_yaml"
+"task": "mmlu_redux_professional_psychology_custom"
+"task_alias": "professional_psychology"

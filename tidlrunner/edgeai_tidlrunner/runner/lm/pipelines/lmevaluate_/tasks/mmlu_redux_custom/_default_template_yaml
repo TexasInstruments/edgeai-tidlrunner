@@ -1,0 +1,35 @@
+# Based on lm_eval/tasks/mmlu-redux/generative/_default_template_yaml
+# Log-likelihood (multiple_choice) instead of generative; MMLU-style prompt (like arc_easy_custom)
+dataset_path: "fxmarty/mmlu-redux-2.0-ok"
+test_split: test
+fewshot_split: test  # added
+fewshot_config:
+  sampler: first_n  # added: frozen examples (first 5 of the subject)
+dataset_kwargs:
+  trust_remote_code: true
+
+output_type: multiple_choice
+
+doc_to_text: "{{question.strip()}}\n{% for choice in choices %}{{['A','B','C','D'][loop.index - 1]}}. {{choice}}\n{% endfor %}Answer:"
+doc_to_target: "{{answer}}"
+doc_to_choice: ["A", "B", "C", "D"]
+
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+
+num_fewshot: 5  # changed
+
+metadata:
+  version: 1.0
+
+# bf16, 0-shot
+# mmlu_redux_generative: exact_match, mmlu_redux_custom: acc
+#
+# task                       | Llama-3.2-1B-Instruct | Qwen3-1.7B | gemma-2-2b-it
+# ---------------------------|-----------------------|------------|--------------
+# mmlu_redux_generative      | 0.3024                | 0.5854     | 0.2377(p1)
+# mmlu_redux_custom          | 0.499*                | 0.588*     | ******
+# mmlu_redux_custom (3-shot) | 0.492*                | 0.649*     | 0.6023*
+# mmlu_redux_custom (5-shot) | 0.4807                | 0.6402     | 0.5942

@@ -24,3 +24,4 @@ dist/
 /tools/tidl_tools_package/arm-*
 /tools/tidl_tools_package/ti-cgt-*
 
+uv.lock

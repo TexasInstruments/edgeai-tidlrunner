@@ -1,0 +1,7 @@
+"dataset_name": "nutrition"
+"description": "The following are multiple choice questions (with answers) about nutrition.\n\
+  \n"
+"tag": "mmlu_redux_other_custom"
+"include": "_default_template_yaml"
+"task": "mmlu_redux_nutrition_custom"
+"task_alias": "nutrition"

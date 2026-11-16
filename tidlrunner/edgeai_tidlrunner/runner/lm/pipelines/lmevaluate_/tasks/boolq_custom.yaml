@@ -1,0 +1,29 @@
+# Based on lm_eval/tasks/super_glue/boolq/default.yaml
+
+task: boolq_custom
+# tag:
+#   - super-glue-lm-eval-v1  # removed: avoids pulling custom task into stock tag/group
+dataset_path: aps/super_glue
+dataset_name: boolq
+output_type: multiple_choice
+training_split: train
+validation_split: validation
+doc_to_text: "{{passage}}\nQuestion: {{question}}?\nAnswer:"
+doc_to_target: label
+doc_to_choice: ["no", "yes"]
+should_decontaminate: true
+doc_to_decontamination_query: passage
+metric_list:
+  - metric: acc
+    aggregation: mean
+    higher_is_better: true
+metadata:
+  version: 2.0
+
+# Identical to boolq: acc
+# bf16
+#
+# task         | Llama-3.2-1B-Instruct | Qwen3-1.7B | gemma-2-2b-it
+# -------------|-----------------------|------------|--------------
+# boolq        | TBD                   | TBD        | 0.8376
+# boolq_custom | 0.7113                | 0.7771     | 0.8376

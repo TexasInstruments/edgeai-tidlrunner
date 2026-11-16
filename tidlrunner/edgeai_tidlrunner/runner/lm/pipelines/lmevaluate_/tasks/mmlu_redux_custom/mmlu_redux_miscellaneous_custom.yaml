@@ -1,0 +1,7 @@
+"dataset_name": "miscellaneous"
+"description": "The following are multiple choice questions (with answers) about miscellaneous.\n\
+  \n"
+"tag": "mmlu_redux_other_custom"
+"include": "_default_template_yaml"
+"task": "mmlu_redux_miscellaneous_custom"
+"task_alias": "miscellaneous"

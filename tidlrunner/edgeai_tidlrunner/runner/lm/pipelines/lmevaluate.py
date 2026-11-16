@@ -389,6 +389,7 @@ class LMEvaluate(CompileModelBase):
     ) -> dict:
         try:
             import lm_eval
+            from lm_eval.tasks import TaskManager
         except ImportError:
             raise ImportError('lm_eval not found. Install: pip install lm_eval')
 
@@ -412,9 +413,11 @@ class LMEvaluate(CompileModelBase):
         )
 
         print(f'INFO: running lm_eval  tasks={task_list}  num_fewshot={num_fewshot}  limit={limit}')
+        CUSTOM_TASK_DIR  = str(Path(__file__).parent / 'lmevaluate_' / 'tasks')  # custom lm_eval task YAMLs
         results = lm_eval.simple_evaluate(
             model=lm,
             tasks=task_list,
+            task_manager=TaskManager(include_path=CUSTOM_TASK_DIR),
             num_fewshot=num_fewshot,
             limit=limit,
             bootstrap_iters=bootstrap_iters,

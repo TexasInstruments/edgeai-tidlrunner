@@ -1,0 +1,7 @@
+"dataset_name": "high_school_physics"
+"description": "The following are multiple choice questions (with answers) about high\
+  \ school physics.\n\n"
+"tag": "mmlu_redux_stem_custom"
+"include": "_default_template_yaml"
+"task": "mmlu_redux_high_school_physics_custom"
+"task_alias": "high_school_physics"
