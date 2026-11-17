@@ -21,21 +21,15 @@
 
 set -e
 
-# ---------------------------------------------------------------------------
-# TVM + TIDL version pins — update these together on an RC bump.
-# Checklist: tidlrunner/docs/am62d_rc_migration.md.
-# ---------------------------------------------------------------------------
-# AM62D TVM wheel (x86, cp310): URL or local path. 12.2 RC wheels
-# (ti_tvm_am62x-*) are not published on software-dl yet, so there is no
-# default — set AM62D_TVM_WHEEL to the wheel you were given.
-AM62D_TVM_WHEEL="${AM62D_TVM_WHEEL:-}"
-# C7x CGT version the wheel's C7x codegen needs. The wheel's
-# tvm/ti_example/setup_deps.sh pins CGT_VERSION, 
-# Keep in sync with am62d_env.sh.
+# AM62D TVM wheel (x86, cp310): URL or local path. Default: the public 12.2
+# release on software-dl. Override with a local copy or a newer RC wheel.
+AM62D_TVM_WHEEL="${AM62D_TVM_WHEEL:-https://software-dl.ti.com/mctools/esd/tvm/c7x/am62d/12_2/ti_tvm_am62x-3.0.0-cp310-cp310-linux_x86_64.whl}"
+# C7x CGT version the wheel's C7x codegen needs; match CGT_VERSION in the
+# wheel's tvm/ti_example/setup_deps.sh. Keep in sync with am62d_env.sh.
 _CGT_VER="${C7X_CGT_VERSION:-6.2.1.LTS}"
 
 # Ref for tidl_onnx_model_optimizer — match the TVM wheel's bundled tools version.
-TIDL_OPT_REF="${TIDL_OPT_REF:-11_02_16_00}"
+TIDL_OPT_REF="${TIDL_OPT_REF:-11_02_20_00}"
 
 if [ -z "$AM62D_TVM_WHEEL" ]; then
     echo "Error: AM62D_TVM_WHEEL is not set. Point it at the AM62D x86 TVM wheel (URL or path):"
@@ -75,11 +69,7 @@ else
     rm -f "$_TOOLS_BIN/$_GCC_NAME.tar.xz"
 fi
 
-# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. The public URL on dr-download
-# only exposes released CGT versions; internal RC drops are not downloadable,
-# so stage the installer binary under $_TOOLS_BIN first and this script runs
-# it. Released CGT versions (6.2.1.LTS and earlier) download from dr-download
-# as usual.
+# C7x CGT compiler — CGT7X_ROOT in am62d_env.sh. 
 _CGT_NAME="ti-cgt-c7000_${_CGT_VER}"
 _CGT_FILE="ti_cgt_c7000_${_CGT_VER}_linux-x64_installer.bin"
 C7X_CGT_URL="${C7X_CGT_URL:-https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/${_CGT_VER}/${_CGT_FILE}}"

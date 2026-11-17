@@ -24,7 +24,7 @@ Speech-enhancement metrics below are the **ARM CPU FP32 reference** values (`mod
 
 ## Prerequisites
 
-The AM62D flow uses a dedicated venv and the TVM toolchain. Complete the [AM62D setup](setup_am62d.md) first — it creates the **`tidlrunner-am62d`** venv and `devices/setup_am62d.sh` installs `tidlrunner[pc,audio]` (with the audio extras: `librosa`, `soundfile`, `scipy`, `pesq`, `pystoi`, `scikit-learn`).
+The AM62D flow uses a dedicated venv and the TVM toolchain. Complete the [AM62D setup](setup_am62d.md) first — it creates the **`tidlrunner-am62d`** venv and `devices/setup_am62d.sh` installs the public 12.2 TVM wheel (`ti_tvm_am62x-3.0.0`, with bundled AM62D TIDL tools), the C7x CGT `6.2.1.LTS` and ARM GCC `15.2.rel1` cross-toolchains, and `tidlrunner[pc,audio]` (with the audio extras: `librosa`, `soundfile`, `scipy`, `pesq`, `pystoi`, `scikit-learn`).
 
 Then, once per shell, source the toolchain env:
 
