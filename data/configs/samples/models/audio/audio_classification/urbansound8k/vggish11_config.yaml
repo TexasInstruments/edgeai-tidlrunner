@@ -1,5 +1,5 @@
 # VGGish11 sound classification -- TVM runtime (tvmrt) AM62D (C7x TIDL offload)
-# Usage: tidlrunner-cli {compile,infer,evaluate} --config_path data/configs/samples/models/audio/audio_classification/urbansound8k/vggish11_config.yaml
+# Usage: tidlrunner-cli {compile,infer,evaluate} --config_path <path_to_this_config_file>
 task_type: audio_classification
 dataloader:
   name: audio_classification_dataloader

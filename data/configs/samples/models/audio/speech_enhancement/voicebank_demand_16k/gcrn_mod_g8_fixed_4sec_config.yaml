@@ -1,0 +1,48 @@
+# GCRN speech enhancement -- TVM runtime (tvmrt) AM62D (C7x TIDL offload)
+# Usage: tidlrunner-cli {compile,infer,evaluate} --config_path <path_to_this_config_file>
+# Note: GCRN expects fixed 4-second input; GCRNSTFTTransform pads/truncates to audio_duration*sample_rate samples
+task_type: audio_speechenhancement
+dataloader:
+  name: speech_enhancement_dataloader
+  path: ./data/datasets/VoiceBank-DEMAND-16k
+preprocess:
+  sample_rate: 16000
+  audio_duration: 4.0     # pad/truncate to 4s; GCRN expects exactly (1, 2, 401, 161)
+  stft:
+    n_fft: 320
+    hop_length: 160
+    win_length: 320
+    window: "hamming"  # Hamming (sym=True) matches GCRN training code
+    center: true
+    onesided: true
+    input_format: "ri_time_freq"  # matches preprocess output format for GenericISTFTTransform
+  output:
+    format: "ri_time_freq"  # (B, 2, T, F) -- GCRN layout
+postprocess:
+  save_output: false  # set true (or --save_output True) to write enhanced .wav to <run_dir>/outputs
+  # iSTFT params are shared with preprocess.stft (input_format, window, center) via GenericISTFTTransform
+model_surgery:
+  enable: false
+session:
+  session_name: tvmrt
+  target_device: AM62D
+  tidl_offload: true
+  input_optimization: false  # disable image-specific input normalization
+  input_mean: null  # override image default
+  input_scale: null  # override image default
+  runtime_options:
+    tensor_bits: 16
+    advanced_options:calibration_frames: 12
+    advanced_options:calibration_iterations: 2
+  model_path: gcrn_mod_g8_fixed_4sec.onnx
+  model_id: ase-0213
+  input_details: null
+  output_details: null
+  num_inputs: 1
+model_info:
+  metric_reference:
+    pesq: 2.273     # GCRN 4sec, ONNX Runtime CPU FP32, VoiceBank-DEMAND-16k test set (824 files)
+    stoi: 0.924
+    si_sdr_db: 17.5
+  compact_name: gcrn_mod_g8_4sec_tvmrt
+  shortlisted: true

@@ -1,5 +1,5 @@
 # GCRN speech enhancement -- TVM runtime (tvmrt) AM62D (C7x TIDL offload)
-# Usage: tidlrunner-cli {compile,infer,evaluate} --config_path data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml
+# Usage: tidlrunner-cli {compile,infer,evaluate} --config_path <path_to_this_config_file>
 # Note: GCRN expects fixed 4-second input; GCRNSTFTTransform pads/truncates to audio_duration*sample_rate samples
 task_type: audio_speechenhancement
 dataloader:
@@ -26,7 +26,7 @@ model_surgery:
 session:
   session_name: tvmrt
   target_device: AM62D
-  tidl_offload: true  # offload to AM62D C7x DSP via bundled TIDL tools
+  tidl_offload: true
   input_optimization: false  # disable image-specific input normalization
   input_mean: null  # override image default
   input_scale: null  # override image default
@@ -45,4 +45,4 @@ model_info:
     stoi: 0.922
     si_sdr_db: 17.7
   compact_name: gcrn_4sec_tvmrt
-  shortlisted: true
+  shortlisted: false

@@ -101,7 +101,11 @@ data/configs/samples/models/audio/
   speech_enhancement/
     voicebank_demand_16k/
       gtcrn_dns3.onnx
-      gcrn_g16_fixed_4sec.onnx   # base gcrn_fixed_4sec.onnx variant also present
+      gcrn_fixed_4sec.onnx
+      gcrn_g16_fixed_4sec.onnx
+      gcrn_g8_fixed_4sec.onnx
+      gcrn_mod_g16_fixed_4sec.onnx
+      gcrn_mod_g8_fixed_4sec.onnx
 ```
 
 ## Config File Locations
@@ -117,7 +121,11 @@ data/configs/samples/models/audio/
   speech_enhancement/
     voicebank_demand_16k/
       gtcrn_dns3_config.yaml
-      gcrn_g16_fixed_4sec_config.yaml   # base gcrn_fixed_4sec_config.yaml also present
+      gcrn_fixed_4sec_config.yaml
+      gcrn_g16_fixed_4sec_config.yaml
+      gcrn_g8_fixed_4sec_config.yaml
+      gcrn_mod_g16_fixed_4sec_config.yaml   # enc/dec modified
+      gcrn_mod_g8_fixed_4sec_config.yaml    # enc/dec modified
 ```
 
 ## Running Pipelines
@@ -155,7 +163,7 @@ tidlrunner-cli evaluate --config_path "$CFG" --target_device AM62D
 
 ### GCRN — Speech Enhancement
 
-GCRN compile takes much longer than the classifiers (INT16 calibration dominates; see `advanced_options:calibration_frames` and `calibration_iterations` in the config). Use the GPU TIDL tools if you have them. The same commands work for the `gcrn_g16_fixed_4sec_config.yaml` variant (set `CFG` to it).
+GCRN compile takes much longer than the classifiers (INT16 calibration dominates; see `advanced_options:calibration_frames` and `calibration_iterations` in the config). Use the GPU TIDL tools if you have them. The same commands work for the other GCRN variants (`gcrn_g16`, `gcrn_g8`, `gcrn_mod_g16`, `gcrn_mod_g8`; set `CFG` to the variant's config).
 
 ```bash
 CFG=data/configs/samples/models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml

@@ -3,4 +3,7 @@ configs:
   ac-0201: models/audio/audio_classification/urbansound8k/yamnet_config.yaml
   ase-0100: models/audio/speech_enhancement/voicebank_demand_16k/gtcrn_dns3_config.yaml
   ase-0201: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_fixed_4sec_config.yaml
-  ase-0211: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_g16_fixed_4sec_config.yaml
+  ase-0202: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_g16_fixed_4sec_config.yaml
+  ase-0203: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_g8_fixed_4sec_config.yaml
+  ase-0212: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_mod_g16_fixed_4sec_config.yaml
+  ase-0213: models/audio/speech_enhancement/voicebank_demand_16k/gcrn_mod_g8_fixed_4sec_config.yaml
