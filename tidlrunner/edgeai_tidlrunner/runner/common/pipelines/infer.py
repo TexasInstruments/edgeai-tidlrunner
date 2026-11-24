@@ -258,9 +258,25 @@ class InferModel(CompileModelBase):
             print(f'\tModel contains {int(result["num_subgraphs"])} subgraphs')
             print(f'\tInference latency (wall clock):\t\t{result["infer_time_invoke_ms"]:.3f} ms')
             print(f'\tInference latency (core runtime):\t{result["infer_time_core_ms"]:.3f} ms')
-            print(f'\tInput/Output Data copy latency:\t\t{(result["infer_time_core_ms"] - result["infer_time_subgraph_ms"]):.3f} ms')
+            if 'infer_time_copy_ms' in result:
+                # tvmrt (AM62D): measured copy-in + copy-out time
+                copy_ms = result['infer_time_copy_ms']
+                print(f'\tInput/Output Data copy latency:\t\t' + ('N/A' if copy_ms is None else f'{copy_ms:.3f} ms'))
+            else:
+                print(f'\tInput/Output Data copy latency:\t\t{(result["infer_time_core_ms"] - result["infer_time_subgraph_ms"]):.3f} ms')
+            #
             # DDR measurements includes all reads and writes during inference, even if not related to inference
-            print(f'\tDDR transfers per frame:\t\t{result["ddr_transfer_mb"]:.3f} MB')
+            if 'ddr_read_mb' in result:
+                # tvmrt (AM62D): TIDL per-layer DDR, only measured when TIDL_RT_DEBUG>=2
+                if result['ddr_transfer_mb'] is None:
+                    print(f'\tDDR transfers per frame:\t\tN/A (not measured; needs TIDL_RT_DEBUG=2 with --debug_level 2)')
+                else:
+                    print(f'\tDDR transfers per frame:\t\t{result["ddr_transfer_mb"]:.3f} MB '
+                          f'(read {result["ddr_read_mb"]:.3f} + write {result["ddr_write_mb"]:.3f}, TIDL layers only)')
+                #
+            else:
+                print(f'\tDDR transfers per frame:\t\t{result["ddr_transfer_mb"]:.3f} MB')
+            #
             if result.get('infer_cycles_total') is not None:
                 print(f'\tC7x cycles per frame:\t\t\t{result["infer_cycles_total"]:,.0f}')
             #

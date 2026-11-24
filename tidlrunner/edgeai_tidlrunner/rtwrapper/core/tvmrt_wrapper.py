@@ -28,6 +28,7 @@
 
 
 import os
+import json
 import copy
 import struct
 
@@ -153,9 +154,36 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         sess = runtime.create(loaded_json, loaded_lib, tvm.cpu())
         sess.load_params(loaded_params)
         self.interpreter = sess
+        self._num_tidl_subgraphs = self._count_tidl_subgraphs(artifacts_folder)
 
         self._start_inference_done = True
         return self.interpreter
+
+    @staticmethod
+    def _count_tidl_subgraphs(artifacts_folder):
+        """Number of TIDL subgraphs in the compiled partition, or None if model_info.json is absent.
+        The runtime can't tell us: AM62D dispatches the whole C7x module (all TIDL subgraphs plus
+        TVM-generated ops) as one RPMsg call, so get_TI_benchmark_data() only has subgraph_0 keys."""
+        path = os.path.join(artifacts_folder, 'model_info.json')
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path) as fp:
+                model_info = json.load(fp)
+        except (OSError, ValueError):
+            return None
+        names = set()
+        stack = [model_info]
+        while stack:
+            obj = stack.pop()
+            if isinstance(obj, dict):
+                name = obj.get('subgraph_name')
+                if isinstance(name, str) and name.startswith('tidl_'):
+                    names.add(name)
+                stack.extend(obj.values())
+            elif isinstance(obj, list):
+                stack.extend(obj)
+        return len(names)
 
     def run_inference(self, input_data, output_keys=None):
         if not self._start_inference_done:
@@ -197,11 +225,76 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
             nodes.append((name, duration))
         return nodes
 
+    # Second section of the same file: int32 count, then 104-byte TidlLayerPerfEntry records
+    # '<IIii11Q' (subgraph_id, layer_idx, layer_exec_id, layer_type, 11 x uint64 profile points).
+    # ddr_bw_read_bytes / ddr_bw_write_bytes are the 9th and 10th uint64 (indices 12 and 13).
+    _TIDL_LAYER_FMT = '<IIii11Q'
+    _TIDL_LAYER_SIZE = struct.calcsize(_TIDL_LAYER_FMT)   # 104
+
+    def _read_tidl_layer_ddr(self):
+        """(read_bytes, write_bytes) summed over all TIDL layers of the last frame, or None."""
+        path = self._perf_stats_path()
+        if not os.path.exists(path):
+            return None
+        with open(path, 'rb') as fp:
+            data = fp.read()
+        valid_count = struct.unpack_from('<i', data, 0)[0]
+        off = self._PERF_HEADER_SIZE + valid_count * self._PERF_ENTRY_SIZE
+        if len(data) < off + 4:
+            return None   # no TIDL per-layer section in this trace
+        (count,) = struct.unpack_from('<i', data, off)
+        read_total = write_total = 0
+        for i in range(count):
+            entry_off = off + 4 + i * self._TIDL_LAYER_SIZE
+            if entry_off + self._TIDL_LAYER_SIZE > len(data):
+                break
+            vals = struct.unpack_from(self._TIDL_LAYER_FMT, data, entry_off)
+            read_total += vals[12]
+            write_total += vals[13]
+        return (read_total, write_total) if count > 0 else None
+
+    @staticmethod
+    def _tidl_ddr_stats_enabled():
+        # TIDL fills the per-layer DDR counters only at traceLogLevel >= 2, which the TVM runtime
+        # takes from TIDL_RT_DEBUG. That logging slows inference, so use a separate run for latency.
+        try:
+            return int(os.environ.get('TIDL_RT_DEBUG', '0')) >= 2
+        except ValueError:
+            return False
+
+    def _measured_copy_time(self):
+        """Measured copy-in + copy-out time (seconds) summed over all TIDL subgraphs, or None.
+        The AM62D runtime stamps these on the Arm side in ns (CLOCK_MONOTONIC)."""
+        if not hasattr(self.interpreter, 'get_TI_benchmark_data'):
+            return None
+        bench = self.interpreter.get_TI_benchmark_data()
+        total = 0
+        found = False
+        for key in bench:
+            if key.startswith('ts:subgraph_') and key.endswith('_copy_in_start'):
+                prefix = key[:-len('copy_in_start')]
+                total += bench[prefix + 'copy_in_end'] - bench[prefix + 'copy_in_start']
+                total += bench[prefix + 'copy_out_end'] - bench[prefix + 'copy_out_start']
+                found = True
+        return total / presets.DSP_FREQ if found else None
+
     def _infer_frame_stats(self):
         stats_dict = super()._infer_frame_stats()
         stats_dict['total_cycles'] = None
+        # tvmrt-only extras (the shared base wrapper ignores these keys):
+        #   tvm_copy_time - measured copy time; tvm_ddr - (read, write) bytes from the TIDL trace.
+        # The AM62D runtime has no DDR query (tidl_runtime_rpmsg.cc returns no "ddrstats"
+        # function), so the base wrapper's DDR from get_TI_benchmark_data() is always 0.
+        stats_dict['tvm_ddr'] = None
+        num_tidl_subgraphs = getattr(self, '_num_tidl_subgraphs', None)
+        if num_tidl_subgraphs is not None:
+            stats_dict['num_subgraphs'] = num_tidl_subgraphs
+        if self.kwargs.get('target_machine') == presets.TargetMachineType.TARGET_MACHINE_EVM:
+            stats_dict['tvm_copy_time'] = self._measured_copy_time()
         if os.environ.get('TVM_DEBUG_LEVEL') != '2':
             return stats_dict   # other levels (e.g. inspect's 5) distort the cycle counts
+        if self._tidl_ddr_stats_enabled():
+            stats_dict['tvm_ddr'] = self._read_tidl_layer_ddr()   # TIDL layers only; TVM C7x ops have no counter
         nodes = self._read_node_cycles()
         if nodes:
             total_cycles = sum(cycles for _, cycles in nodes)
@@ -217,10 +310,35 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         return stats_dict
 
     def _infer_stats(self):
-        total_cycles = self._infer_frame_stats().get('total_cycles')
+        frame_stats = self._infer_frame_stats()
+        total_cycles = frame_stats.get('total_cycles')
         if total_cycles is not None:
             self._infer_stats_sum['infer_cycles_total'] = self._infer_stats_sum.get('infer_cycles_total', 0) + total_cycles
         super()._infer_stats()
+        if self.kwargs.get('target_machine') != presets.TargetMachineType.TARGET_MACHINE_EVM:
+            return
+        # Kept in a tvmrt-only accumulator (not _infer_stats_sum) so the base wrapper's
+        # per-frame averaging is untouched; each metric averages over the frames that reported it.
+        tvm_sum = self.__dict__.setdefault('_tvm_stats_sum', {})
+        copy_time = frame_stats.get('tvm_copy_time')
+        if copy_time is not None:
+            tvm_sum['copy_ms'] = tvm_sum.get('copy_ms', 0) + copy_time * presets.MILLI_CONST
+            tvm_sum['copy_n'] = tvm_sum.get('copy_n', 0) + 1
+        ddr = frame_stats.get('tvm_ddr')
+        if ddr is not None:
+            tvm_sum['read_mb'] = tvm_sum.get('read_mb', 0) + ddr[0] / presets.MEGA_CONST
+            tvm_sum['write_mb'] = tvm_sum.get('write_mb', 0) + ddr[1] / presets.MEGA_CONST
+            tvm_sum['ddr_n'] = tvm_sum.get('ddr_n', 0) + 1
+        copy_n, ddr_n = tvm_sum.get('copy_n', 0), tvm_sum.get('ddr_n', 0)
+        self.infer_stats_dict['infer_time_copy_ms'] = tvm_sum['copy_ms'] / copy_n if copy_n else None
+        if ddr_n:
+            self.infer_stats_dict['ddr_read_mb'] = tvm_sum['read_mb'] / ddr_n
+            self.infer_stats_dict['ddr_write_mb'] = tvm_sum['write_mb'] / ddr_n
+            self.infer_stats_dict['ddr_transfer_mb'] = (tvm_sum['read_mb'] + tvm_sum['write_mb']) / ddr_n
+        else:
+            # not measured: replaces the base wrapper's 0 from the always-zero runtime counters
+            self.infer_stats_dict['ddr_read_mb'] = self.infer_stats_dict['ddr_write_mb'] = None
+            self.infer_stats_dict['ddr_transfer_mb'] = None
 
     def _run(self, input_data, output_keys=None):
         try:
