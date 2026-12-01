@@ -176,7 +176,7 @@ class UpdateModelInspectorEVMPerfJSON(CompileModelBase):
         except Exception:
             is_evm = False
 
-        # TVM reports cycles on host emulation too (time only on the EVM); the onnxrt path is EVM only
+        # TVM and onnxrt both update the JSON from measured EVM data only
         is_tvm = (self.settings.get('session', {}).get('name') == 'tvmrt')
         if not (is_evm or is_tvm) or not _is_inspector_supported(self.settings):
             return
@@ -189,6 +189,9 @@ class UpdateModelInspectorEVMPerfJSON(CompileModelBase):
             return
 
         if is_tvm:
+            # host emulation cycles are not real hardware numbers, so only the EVM updates the JSON
+            if not is_evm:
+                return
             # only when infer ran with debug_level 2 or 3 (the wrapper then sets TVM_DEBUG_LEVEL=2)
             debug_level = self.settings.get('session', {}).get('runtime_options', {}).get('debug_level', 0) or 0
             if debug_level not in (2, 3):

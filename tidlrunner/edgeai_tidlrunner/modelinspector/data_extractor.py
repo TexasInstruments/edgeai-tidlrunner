@@ -3466,8 +3466,11 @@ def update_with_tvm_perf(json_path: str, is_evm: bool = False) -> bool:
     default, when the run used TVM_DEBUG_LEVEL=2). Each TVM subgraph holds one layer whose
     layer_id is the TVM IR node index of the file's entries. Only cycles are written; on the
     EVM the whole-model time and the cycle total also go to metadata from result.yaml.
-    Returns True if anything was updated, False (JSON untouched) when no file is found.
+    Only runs for EVM results (is_evm). Returns True if anything was updated, False (JSON
+    untouched) on host emulation or when no file is found.
     """
+    if not is_evm:
+        return False  # host emulation cycles are not hardware numbers; keep the compile-time values
     perf_path = os.path.join(os.environ.get('TVM_RT_TRACE_BASE_PATH', '/tmp/'), 'tvm_trace_c7xgraph_perf_stats.bin')
     if not os.path.exists(perf_path):
         logger.info('INFO: No TVM performance data found. To capture it, set debug_level 2 or 3 for infer.')

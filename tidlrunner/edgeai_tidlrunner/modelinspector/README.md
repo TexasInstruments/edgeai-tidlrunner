@@ -335,10 +335,10 @@ After `infer` or `evaluate` on the device (here a TVM + TIDL model on AM62D), th
 | Layers | Filled by | Needs |
 |--------|-----------|-------|
 | TIDL layers on a PC | `compile` / `inspect` | Nothing extra (estimated) |
-| TVM-generated layers (total cycles) | `infer` | `--debug_level 2` or `3` |
+| TVM-generated layers (total cycles) | `infer` on the EVM | `--debug_level 2` or `3` |
 | TIDL layers on the EVM (measured) | `infer` / `evaluate` on the EVM | `--debug_level 2` or `3` |
 
-Without the debug level, the TVM layers and the EVM cycles stay empty and the tab keeps the PC estimates.
+On a PC (host emulation) the TVM layers have no cycle values, because they are not hardware numbers; only an EVM run fills them. Without the debug level, the TVM layers and the EVM cycles stay empty and the tab keeps the PC estimates.
 
 ---
 
@@ -440,7 +440,7 @@ The `inspect` command is a **complete analysis pipeline** that runs multiple sta
 | Command | What it does with the report |
 |---------|------------------------------|
 | `compile` | Generates the JSON from the compile artifacts, then the HTML |
-| `infer` | Updates the existing JSON with the inference performance (EVM and TVM runs), then regenerates the HTML |
+| `infer` | Updates the existing JSON with the inference performance (EVM runs), then regenerates the HTML |
 | `evaluate` | Same as `infer`, and also adds the accuracy to the JSON |
 | `compile+infer` | Generates the JSON and HTML after compile |
 | `compile+evaluate` | Generates the JSON and HTML after compile and evaluate |
