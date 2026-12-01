@@ -54,6 +54,29 @@ To run inference:
 tidlrunner-cli infer --config_path ./data/configs/samples/models/vision/classification/imagenet1k/torchvision/mobilenet_v2_tv_config.yaml --target_device AM62A
 ```
 
+##### Automatic mixed-precision compilation
+
+Use the existing compile command with `--mixed_precision_mode 1` to automatically select 16-bit activation tensors and compile an 8-bit ONNX model:
+
+```bash
+tidlrunner-cli compile --mixed_precision_mode 1 --config_path /path/to/model_config.yaml --target_device AM62A
+```
+
+`--config_path` accepts the same individual or aggregate model config as normal compilation, including edgeai-modelhub configs. Alternatively, add the flag to the existing model config's `session` section:
+
+```yaml
+session:
+  mixed_precision_mode: true
+  runtime_options:
+    tensor_bits: 8
+```
+
+Keep the other model, dataset, and preprocessing settings unchanged. Automatic selection runs **after model surgery and before compilation**, using `mixed_precision_utils.tensors_16bit()`. It selects floating-point activation tensor names downstream of the last weighted layers, excluding graph outputs; it does not convert the model to FP16 or select parameter precision. ONNX input, `tensor_bits: 8`, and TIDL offload are required.
+
+The selected names are appended to **`advanced_options:output_feature_16bit_names_list`**, removing duplicates. Existing explicit lists and `output_feature_16bit_names_search` retain their normal precedence, including any `runtime_options_dict` override; automatic names are appended afterward. An empty automatic selection retains the existing list. The effective list is saved in the generated `config.yaml` and `param.yaml`, without changing the input config. Inference uses the compiled artifacts without repeating selection.
+
+Normal compilation is unchanged when the flag is unset (default `0`, or overridden with `--mixed_precision_mode 0`). Incremental behavior is also unchanged: compilation runs by default, but explicitly setting `--incremental True` can skip an existing build without applying a new selection. Use a separate `--run_label` if you want to keep baseline and mixed-precision builds side by side.
+
 ##### Example: running an aggregate config file
 * Using an aggregate config file that lists other config files under the configs field.
 * When an aggregate config file is provided, multiple models will run in parallel, and the log for each model will go into a model-specific log file (it will not be displayed on screen).

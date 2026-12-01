@@ -28,6 +28,7 @@
 
 
 import os
+import re
 import sys
 import shutil
 import copy
@@ -85,7 +86,28 @@ class CompileModel(CompileModelBase):
             runtime_options_dict = session_kwargs['runtime_options_dict']
             # runtime_options_dict = utils.str_to_literal(runtime_options_dict)
             runtime_options.update(runtime_options_dict)
-            
+
+        if session_kwargs.get('mixed_precision_mode', 0):
+            if os.path.splitext(self.model_path)[1].lower() != '.onnx':
+                raise ValueError('ERROR: mixed_precision mode requires an ONNX model')
+            if runtime_options.get('tensor_bits') != 8 or not session_kwargs.get('tidl_offload', True):
+                raise ValueError('ERROR: mixed_precision mode requires tensor_bits=8 and tidl_offload=True')
+
+            from ...common.utils.mixed_precision_utils import tensors_16bit
+
+            try:
+                automatic_names = tensors_16bit(self.model_path)
+            except Exception as e:
+                raise RuntimeError(f'ERROR: mixed_precision selection failed for {self.model_path}: {e}') from e
+
+            option_key = 'advanced_options:output_feature_16bit_names_list'
+            existing_names = re.split(r'[,\s]+', runtime_options.get(option_key) or '')
+            names = [name for name in existing_names + automatic_names if name]
+            runtime_options[option_key] = ', '.join(dict.fromkeys(names))
+            print(f'INFO: mixed_precision selected {len(automatic_names)} automatic 16-bit activation tensors')
+            if not automatic_names:
+                print('WARNING: mixed_precision found no automatic 16-bit tensors; retaining manual selections')
+
     def _prepare(self):
         super()._prepare()
         common_kwargs = self.settings[self.common_prefix]
