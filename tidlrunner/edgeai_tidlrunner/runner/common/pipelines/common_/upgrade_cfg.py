@@ -181,7 +181,10 @@ def upgrade_kwargs(**kwargs):
             #
         elif input_dataset == 'coco':
             if kwargs_out.get('dataloader.name', None) is None:
-                kwargs_out['dataloader.name'] = 'coco_detection_dataloader'
+                if kwargs_out.get('common.task_type', None) == constants.TaskType.TASK_TYPE_INSTANCE_SEGMENTATION:
+                    kwargs_out['dataloader.name'] = 'coco_instance_segmentation_dataloader'
+                else:
+                    kwargs_out['dataloader.name'] = 'coco_detection_dataloader'
             #
             if kwargs_out.get('dataloader.path', None) is None:
                 kwargs_out['dataloader.path'] = './data/datasets/coco'
@@ -289,7 +292,14 @@ def upgrade_kwargs(**kwargs):
         #
         if kwargs_out.get('postprocess.name',None) is None:
             kwargs_out['postprocess.name'] = 'segmentation_postprocess'
-        #   
+        # 
+    elif task_type == constants.TaskType.TASK_TYPE_INSTANCE_SEGMENTATION:
+        if kwargs_out.get('preprocess.name',None) is None:
+            kwargs_out['preprocess.name'] = 'image_preprocess'
+        #
+        if kwargs_out.get('postprocess.name',None) is None:
+            kwargs_out['postprocess.name'] = 'instance_segmentation_postprocess'
+        #  
     elif task_type == constants.TaskType.TASK_TYPE_KEYPOINT_DETECTION:
         if kwargs_out.get('preprocess.name',None) is None:
             kwargs_out['preprocess.name'] = 'image_preprocess'

@@ -41,6 +41,7 @@ class TaskType:
     TASK_TYPE_CLASSIFICATION = 'classification'
     TASK_TYPE_DETECTION = 'detection'
     TASK_TYPE_SEGMENTATION = 'segmentation'
+    TASK_TYPE_INSTANCE_SEGMENTATION = 'instance_segmentation'
     TASK_TYPE_KEYPOINT_DETECTION = 'keypoint_detection'
     TASK_TYPE_HUMAN_POSE_ESTIMATION = 'human_pose_estimation'
     TASK_TYPE_DEPTH_ESTIMATION = 'depth_estimation'
@@ -60,6 +61,7 @@ TaskTypeShortNames = {
     TaskType.TASK_TYPE_CLASSIFICATION: 'cl',
     TaskType.TASK_TYPE_DETECTION: 'od',
     TaskType.TASK_TYPE_SEGMENTATION: 'ss',
+    TaskType.TASK_TYPE_INSTANCE_SEGMENTATION: 'is',
     TaskType.TASK_TYPE_KEYPOINT_DETECTION: 'kd',
     TaskType.TASK_TYPE_DEPTH_ESTIMATION: 'de',
     TaskType.TASK_TYPE_DETECTION_3DOD: '3dod',

@@ -36,6 +36,7 @@ from ...settings import constants
 from ...settings.constants import presets
 from .transforms import *
 from .keypoints import *
+from .instance_seg import YoloSegDecode, InstanceSegNMS, InstanceSegProtoMasks, InstanceSegImageSave
 
 try:
     from .object_6d_pose import *
@@ -268,6 +269,44 @@ class PostProcessTransforms(transforms_base.TransformsCompose):
     @classmethod
     def create_transforms_segmentation_tflite(cls, data_layout=presets.DataLayoutType.NHWC, with_argmax=True, **kwargs):
         return cls.create_transforms_segmentation_base(data_layout=data_layout, with_argmax=with_argmax, **kwargs)
+    
+    ###############################################################
+    # post process transforms for instance segmentation
+    ###############################################################
+    @classmethod
+    def create_transforms_instance_segmentation_base(cls, settings, instance_seg_type='yolo', **kwargs):
+        if instance_seg_type == 'yolo':
+            return cls.create_transforms_instance_segmentation_yolo(settings, **kwargs)
+        else:
+            raise ValueError(f'unsupported instance_seg_type: {instance_seg_type}. supported: yolo')
+        #
+
+    @classmethod
+    def create_transforms_instance_segmentation_yolo(cls, settings, det_index=0, proto_index=1, num_classes=None,
+            has_objectness=False, box_format='cxcywh', score_fn=None, det_layout='auto', multi_label=False,
+            resize_with_pad=False, detection_threshold=0.001, pre_nms_top_k=30000, detection_nms_threshold=0.7,
+            detection_keep_top_k=300, class_agnostic_nms=False, mask_threshold=0.5, crop_to_box=True,
+            save_output=False, save_output_frames=50, show_output=False, visualization_threshold=0.3, **kwargs):
+        transforms_list = [
+            YoloSegDecode(det_index=det_index, proto_index=proto_index, num_classes=num_classes,
+                          has_objectness=has_objectness, box_format=box_format, score_fn=score_fn,
+                          det_layout=det_layout, detection_threshold=detection_threshold,
+                          pre_nms_top_k=pre_nms_top_k, multi_label=multi_label),
+            InstanceSegNMS(nms_threshold=detection_nms_threshold, keep_top_k=detection_keep_top_k,
+                           class_agnostic=class_agnostic_nms),
+            InstanceSegProtoMasks(resize_with_pad=resize_with_pad, mask_threshold=mask_threshold,
+                                  crop_to_box=crop_to_box),
+        ]
+        if save_output or show_output:
+            transforms_list += [InstanceSegImageSave(save_output=save_output, save_output_frames=save_output_frames,
+                                                     show_output=show_output,
+                                                     visualization_threshold=visualization_threshold)]
+        #
+        return transforms_list, dict(instance_seg_type='yolo', resize_with_pad=resize_with_pad,
+                                     detection_threshold=detection_threshold,
+                                     detection_nms_threshold=detection_nms_threshold,
+                                     detection_keep_top_k=detection_keep_top_k, mask_threshold=mask_threshold,
+                                     multi_label=multi_label, **kwargs)
 
     ###############################################################
     # post process transforms for human pose estimation
@@ -455,6 +494,13 @@ def segmentation_postprocess(settings, name='segmentation_postprocess', **kwargs
     assert settings.common.task_type == constants.TaskType.TASK_TYPE_SEGMENTATION, \
         'segmentation_postprocess can only be used for segmentation task type'
     transforms_list, transforms_kwargs = PostProcessTransforms.create_transforms_segmentation_base(settings, **kwargs)
+    return PostProcessTransforms(settings, transforms_list, name=name, **transforms_kwargs)
+
+
+def instance_segmentation_postprocess(settings, name='instance_segmentation_postprocess', **kwargs):
+    assert settings.common.task_type == constants.TaskType.TASK_TYPE_INSTANCE_SEGMENTATION, \
+        f'instance_segmentation_postprocess can only be used for instance segmentation task type. given task_type is: {settings.common.task_type}'
+    transforms_list, transforms_kwargs = PostProcessTransforms.create_transforms_instance_segmentation_base(settings, **kwargs)
     return PostProcessTransforms(settings, transforms_list, name=name, **transforms_kwargs)
 
 

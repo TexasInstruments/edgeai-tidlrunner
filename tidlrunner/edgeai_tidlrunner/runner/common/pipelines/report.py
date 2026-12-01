@@ -166,7 +166,7 @@ class GenReport(CommonPipelineBase):
 
         print(f'INFO: results found for {work_dir_results_max_len} models')
 
-        metric_keys = ['accuracy_top1%', 'accuracy_mean_iou%', 'accuracy_ap[.5:.95]%', 'accuracy_delta_1%',
+        metric_keys = ['accuracy_top1%', 'accuracy_mean_iou%', 'accuracy_mask_ap[.5:.95]%', 'accuracy_ap[.5:.95]%', 'accuracy_delta_1%',
                     'accuracy_ap_3d_moderate%', 'accuracy_add(s)_p1%', 'accuracy_localization%']
         performance_keys = ['num_subgraphs', 'infer_time_invoke_ms', 'infer_time_core_ms', 'ddr_transfer_mb']
         if report_perfsim:
