@@ -1,7 +1,9 @@
 # LM Pipelines — LLM & VLM Evaluation and Demo
 
-This directory contains the tidlrunner pipelines for Language Models (LLMs) and
-Vision-Language Models (VLMs) running on ONNX Runtime.
+This directory contains the tidlrunner pipelines for Language Models (LLMs), 
+Vision-Language Models (VLMs) and Vision-Language Action Models (VLAs) running on ONNX Runtime.
+
+**CAUTION: This LM pipelines support is under development and is not ready for use.**
 
 ---
 

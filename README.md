@@ -39,16 +39,24 @@ To run the examples with real data (needed to check accuracy; random data is eno
 
 ## Documentation
 
-All documentation is in [tidlrunner/docs](./tidlrunner/docs):
+All documentation is in [tidlrunner/docs](./tidlrunner/docs)
+
+### Common documentation
 
 | Topic | Document |
 |---|---|
-| Getting started, command-line and config-file usage | [User guide](./tidlrunner/docs/user_guide.md) |
 | Setup, branching and version compatibility | [Setup](./tidlrunner/docs/setup.md) |
+| Getting started, command-line and config-file usage | [User guide](./tidlrunner/docs/user_guide.md) |
 | Running on an EVM/device | [Running on EVM](./tidlrunner/docs/running_on_evm.md) |
+| Commandline options | [Options](./tidlrunner/docs/options.md) |
+| Model analysis | [Model Inspector](./tidlrunner/edgeai_tidlrunner/modelinspector/README.md) |
+| Dataset formats | [Generic datasets](./tidlrunner/docs/generic_datasets.md) |
+| Internals and settings | [Deep dive](./tidlrunner/docs/deep_dive.md) |
+| Frequently asked questions | [tidlrunner FAQ](./tidlrunner/docs/faq.md), [edgeai-tidl-tools FAQ](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/faq.md) |
+
+### Devices and tasks that need specific setup
+
+| Topic | Document |
+|---|---|
 | AM62D setup | [AM62D setup](./tidlrunner/docs/setup_am62d.md) |
 | Audio models (sound classification, speech enhancement) | [Audio models and datasets](./tidlrunner/docs/audio_models_and_datasets.md) |
-| Dataset formats | [Generic datasets](./tidlrunner/docs/generic_datasets.md) |
-| Internals and settings | [Deep dive](./tidlrunner/docs/deep_dive.md), [Options](./tidlrunner/docs/options.md) |
-| Model analysis | [Model Inspector](./tidlrunner/edgeai_tidlrunner/modelinspector/README.md) |
-| Frequently asked questions | [tidlrunner FAQ](./tidlrunner/docs/faq.md), [edgeai-tidl-tools FAQ](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/faq.md) |
