@@ -1,62 +1,24 @@
-# Introduction
+# tidlrunner
 
-Welcome to the **edgeai-tidlrunner** repository! This guide will help you quickly get up and running with model compilation and inference using TIDL (Texas Instruments Deep Learning) tools.
+The Python package of [edgeai-tidlrunner](../README.md). It provides model compilation, inference, evaluation, benchmarking and inspection for TI processors with the C7x NPU accelerator, as a wrapper over [edgeai-tidl-tools](https://github.com/TexasInstruments/edgeai-tidl-tools).
 
-## What is edgeai-tidlrunner?
+For setup, usage and the documentation index, see the [repository README](../README.md). For recent changes, see the [CHANGELOG](../CHANGELOG.md). This file only describes the package itself.
 
-edgeai-tidlrunner is a comprehensive toolkit that provides easy-to-use interfaces for compiling AI models to run on TI processors with the C7 NPU accelerator. It supports various operations including model compilation, inference, evaluation, and performance analysis.
+## Entry points
 
-This package provides a wrapper over the core [edgeai-tidl-tools](https://github.com/TexasInstruments/edgeai-tidl-tools) to make model compilation, inference, and accuracy and performance benchmarking easy to use.
+Installed with the package:
+* `tidlrunner-cli`: command-line interface. Accepts command-line arguments or config files. This is the recommended interface. See the [user guide](docs/user_guide.md).
+* `tidlrunner-gui`: optional GUI (install with the `gui` extra).
+* Python import: `edgeai_tidlrunner`.
 
-This package provides all the resources to enable compilation, inference and benchmark of models. This will be installed as **edgeai_tidlrunner** Python package and **tidlrunner-cli** command-line interface.
-* TIDL model compilation is done on a PC (Ubuntu Linux typically).
-* The inference can be verified on PC host emulation (for checking the correctness of output).
-* Finally, the artifacts can be mounted on or copied to an EVM/device, and the actual inference can be done on the EVM/device.
+## Package structure
 
-<hr>
+| Folder | Purpose |
+|---|---|
+| [edgeai_tidlrunner/runner](./edgeai_tidlrunner/runner) | High-level interface: pipelines, data loaders, preprocessing, settings. Language-model pipelines are described in its [lm README](./edgeai_tidlrunner/runner/lm/README.md). |
+| [edgeai_tidlrunner/rtwrapper](./edgeai_tidlrunner/rtwrapper) | Low-level wrappers over the inference runtimes, for advanced use. |
+| [edgeai_tidlrunner/modelinspector](./edgeai_tidlrunner/modelinspector) | Interactive HTML analysis of compiled models. See its [README](./edgeai_tidlrunner/modelinspector/README.md). |
+| [edgeai_tidlrunner/gui_](./edgeai_tidlrunner/gui_) | GUI implementation. |
+| [docs](./docs) | Documentation: setup, user guide, FAQ, EVM, AM62D, audio, datasets, internals. |
 
-# Setup and preparation instructions
-
-## Setup
-
-[Setup instructions](docs/setup.md)
-
-## Preparation: download datasets to run the examples in this repository
-Model compilation can be run using random data if the intention is just to measure latency/FPS. However, to actually check the correctness of output / accuracy, actual data is required.
-
-To run example models in this repository with actual data, download example datasets:
-```
-./examples/example_download_datasets.sh
-```
-
-<hr>
-<hr>
-
-# Usage documentation
-
-## User guide
-
-This section has details on getting started, usage instructions (including direct command-line usage and config-file-based usage) and examples.
-
-See the [user guide](docs/user_guide.md).
-
-## Quick start with benchmark scripts
-
-### Vision models in Model Zoo
-Easy-to-use benchmark script wrappers are in [../scripts](../scripts/) to try out and benchmark example configs in this repository. Use these wrapper scripts for preset-based runs using the [configs for models in the modelzoo](../data/configs/modelzoo/).
-
-The benchmark wrappers under `scripts/run_benchmark_*.sh` are thin entry points that call internal helpers (`scripts/_run_benchmark_pc.sh` and `scripts/_run_benchmark_evm.sh`) with preset arguments.
-
-### Audio models and datasets
-Audio inference pipelines are available for sound classification (VGGish11, YAMNet on UrbanSound8K) and speech enhancement (GTCRN, GCRN on VoiceBank-DEMAND-16k).
-
-See the [Audio Models and Datasets](audio_models_and_datasets.md) guide.
-
-## Model Inspector
-
-An interactive HTML visualization tool for analyzing ONNX models compiled with TIDL. Model Inspector provides comprehensive insights into model structure, performance, accuracy, and hardware acceleration. A `modelinspector.html` file is generated when you invoke compile, infer, or inspect commands in tidlrunner.
-
-See [Model Inspector](./edgeai_tidlrunner/modelinspector/README.md).
-
-<hr>
-<hr>
+For how the runner and rtwrapper layers relate and how settings flow through them, see the [deep dive](docs/deep_dive.md).

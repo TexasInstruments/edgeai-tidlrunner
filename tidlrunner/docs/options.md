@@ -375,7 +375,7 @@ Analyze model runtime and layer-level statistics
 | `--tidl_offload` | `session.tidl_offload` | `True` | enable TIDL acceleration for inference |
 | `--graph_optimization_level` | `session.onnxruntime:graph_optimization_level` | `0` | ONNX Runtime graph optimization level |
 | `--tensor_bits` | `session.runtime_options.tensor_bits` | `8` | quantization bit-width for tensors (8 or 16) |
-| `--debug_level` | `session.runtime_options.debug_level` | `0` | debug level for compile and infer |
+| `--debug_level` | `session.runtime_options.debug_level` | `4` | debug level for compile and infer. 4 or 5: per-layer trace comparison (default for inspect), below 4: model output comparison only |
 | `--deny_list_layer_type` | `session.runtime_options.deny_list:layer_type` | `` | comma separated layer types to exclude from TIDL offload |
 | `--deny_list_layer_name` | `session.runtime_options.deny_list:layer_name` | `` | comma separated layer names to exclude from TIDL offload |
 | `--deny_list_layer_name_search` | `session.deny_list_layer_name_search` | `` | a list contaning tuples of start and end nodes - it will be used to generate deny_list:layer_name. example: /decoder/Concat_3:None, /aux/Relu_5:None |
@@ -412,8 +412,8 @@ Analyze model runtime and layer-level statistics
 | `--save_output` | `postprocess.save_output` | `True` | save postprocessed output to files |
 | `--save_output_frames` | `postprocess.save_output_frames` | `10` | number of output frames to save |
 | `--show_output` | `postprocess.show_output` | `False` | show postprocessed output images on screen (using opencv imshow) |
-| `--analyze_level` | `common.analyze_level` | `2` | analyze_level - 0: basic, 1: whole model stats, 2: whole model and per layer stats |
 | `--act_data` | `common.act_data` | `True` | extract activation data for model inspector visualization (enabled by default, use --act_data=false to disable) |
+| `--no_inspector` | `common.no_inspector` | `False` | skip model inspector JSON/HTML generation and updates entirely, leaving any existing inspector files untouched (disabled by default, use --no_inspector to enable) |
 
 ### lmdemo
 
@@ -715,11 +715,7 @@ Run model surgery optimizations on the input model
 | modelmaker_classification_dataloader | classification | path, label_path |  |  |
 | modelmaker_detection_dataloader | detection | path | label_path |  |
 | modelmaker_segmentation_dataloader | segmentation | path, label_path |  |  |
-| nuscenes_frame_dataloader | 3d-detection | path | version, load_type |  |
-| nuscenes_mv_image_dataloader | 3d-detection | path | version, load_type |  |
 | nyudepthv2_dataloader | depth-estimation | path | label_path, split |  |
-| pandaset_frame_dataloader | 3d-detection | path | version, load_type |  |
-| pandaset_mv_image_dataloader | 3d-detection | path | version, load_type |  |
 | random_dataloader |  |  |  |  |
 | robokit_segmentation_dataloader | segmentation | path | label_path |  |
 | robokit_visloc_dataloader | visual-localization | path | label_path |  |

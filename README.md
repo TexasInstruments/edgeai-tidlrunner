@@ -1,39 +1,54 @@
 # edgeai-tidlrunner
 
-An easy-to-use command-line tool for "Bring Your Own Edge AI Models" (BYOM), for working with TI Deep Learning (TIDL) on TI MPU processors for Edge AI.
-
+An easy-to-use command-line tool for "Bring Your Own Edge AI Models" (BYOM), for working with TI Deep Learning (TIDL) on TI MPU processors for Edge AI. It wraps [edgeai-tidl-tools](https://github.com/TexasInstruments/edgeai-tidl-tools) to make model compilation, inference, benchmarking and inspection easy.
 
 ## Notice
 * More details about TIDL and other tools are explained in [Edge AI developer landing page for MPUs](https://github.com/TexasInstruments/edgeai/tree/main/edgeai-mpu) and [edgeai-tidl-tools](https://github.com/TexasInstruments/edgeai-tidl-tools). We highly recommend reading both.
+* The core documentation for TIDL software (compilation and inference arguments, supported operators, debugging tips) is in the [edgeai-tidl-tools repository](https://github.com/TexasInstruments/edgeai-tidl-tools).
 
+## What is new?
+See the [CHANGELOG](./CHANGELOG.md) for release notes and recent changes.
 
-## Introduction
+## Workflow
+* Model compilation is done on a PC (typically Ubuntu Linux).
+* Inference can be verified on PC host emulation to check the correctness of the output.
+* The compiled artifacts are then copied to an EVM/device, where the actual inference is run.
 
-This repository contains the following package:
-* [tidlrunner](tidlrunner): Tool for model compilation, inference, benchmarking, and inspection/analysis.
+## Setup
 
-## Documentation for tidlrunner
-
-### Setup quick selector
-
-Use these scripts depending on where and how you run:
+Pick the script that matches where and how you run:
 - PC CPU setup: `./setup_runner_pc.sh`
 - PC GPU setup: `./setup_runner_pc_gpu.sh`
 - EVM setup: `./setup_runner_evm.sh`
 - Optional dataset extras: `./setup_runner_extra_pc.sh`
 
-### Setup and versioning
+**Read [setup.md](./tidlrunner/docs/setup.md) before running setup.** Pay particular attention to the [Branching and versioning strategy](./tidlrunner/docs/setup.md#branching-and-versioning-strategy) and [Version compatibility](./tidlrunner/docs/setup.md#version-compatibility-important-information) sections. Each git branch is tied to a specific tidl-tools version, and model artifacts compiled with a tidl-tools version that differs from the one on the EVM/device will not run. This is the easiest place to trip up.
 
-Before running setup, read [setup.md](./tidlrunner/docs/setup.md). Pay particular attention to the [Branching and versioning strategy](./tidlrunner/docs/setup.md#branching-and-versioning-strategy) and [Version compatibility](./tidlrunner/docs/setup.md#version-compatibility-important-information) subsections. Each git branch is tied to a specific tidl-tools version, and model artifacts compiled with a tidl-tools version that differs from the one on the EVM/device will not run. This is the easiest place to trip up.
+To run the examples with real data (needed to check accuracy; random data is enough for latency/FPS), download the example datasets with `./examples/example_download_datasets.sh`.
 
-### Getting started
+## Repository layout
 
-Please go through the documentation of [tidlrunner](tidlrunner) to get started with this repository.
+| Folder | Contents |
+|---|---|
+| [tidlrunner](./tidlrunner) | The Python package (`tidlrunner-cli`, `tidlrunner-gui`) and its documentation. See its [README](./tidlrunner/README.md). |
+| [scripts](./scripts) | Benchmark wrapper scripts (`run_benchmark_*.sh`) for preset-based runs of the model zoo configs. |
+| [data/configs](./data/configs) | Config files: [modelzoo](./data/configs/modelzoo/) and [samples](./data/configs/samples/). |
+| [examples](./examples) | Example scripts, including dataset download. |
+| [tools](./tools) | Supporting tools installed with the PC setup. |
+| [devices](./devices) | Device-specific setup, such as AM62D. |
 
-The core documentation for TIDL software is available in the [edgeai-tidl-tools repository](https://github.com/TexasInstruments/edgeai-tidl-tools). Please refer there for detailed guidance on model compilation and inference arguments, supported operators, versioning, debugging tips, and more.
+## Documentation
 
-Frequently asked questions and their solutions are in the [tidlrunner FAQ](./tidlrunner/docs/faq.md) or in the [edgeai-tidl-tools FAQ](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/faq.md).
+All documentation is in [tidlrunner/docs](./tidlrunner/docs):
 
-## What is new?
-* 2026-07-29: The r11.2.16 branch is being released, with the tidl_tools version updated to 11_02_16_00. Models compiled with it may need a [firmware update](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md) to work in SDK 11.2, as described in [SDK Version Compatibility](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/sdk_version_compatibility_table.md). Configs for models in edgeai-modelzoo have been added in [modelzoo configs](./data/configs/modelzoo/).
-* 2026-04-04: [Model Inspector](./tidlrunner/edgeai_tidlrunner/modelinspector/README.md) is an interactive HTML visualization tool for analyzing ONNX models compiled with TIDL. Model Inspector provides comprehensive insights into model structure, performance, accuracy, and hardware acceleration. A `modelinspector.html` file is generated when you invoke compile, infer or inspect commands in tidlrunner.
+| Topic | Document |
+|---|---|
+| Getting started, command-line and config-file usage | [User guide](./tidlrunner/docs/user_guide.md) |
+| Setup, branching and version compatibility | [Setup](./tidlrunner/docs/setup.md) |
+| Running on an EVM/device | [Running on EVM](./tidlrunner/docs/running_on_evm.md) |
+| AM62D setup | [AM62D setup](./tidlrunner/docs/setup_am62d.md) |
+| Audio models (sound classification, speech enhancement) | [Audio models and datasets](./tidlrunner/docs/audio_models_and_datasets.md) |
+| Dataset formats | [Generic datasets](./tidlrunner/docs/generic_datasets.md) |
+| Internals and settings | [Deep dive](./tidlrunner/docs/deep_dive.md), [Options](./tidlrunner/docs/options.md) |
+| Model analysis | [Model Inspector](./tidlrunner/edgeai_tidlrunner/modelinspector/README.md) |
+| Frequently asked questions | [tidlrunner FAQ](./tidlrunner/docs/faq.md), [edgeai-tidl-tools FAQ](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/faq.md) |
