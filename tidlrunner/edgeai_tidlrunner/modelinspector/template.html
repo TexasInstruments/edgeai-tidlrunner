@@ -5238,15 +5238,16 @@ function initPerfSubgraphSelector() {
     const unified = document.getElementById('perf-subgraph-selector');
     if (!unified) return;
 
-    // Collect all available subgraph keys across visible data sources
+    // Collect the subgraph keys that have data in a visible source. A subgraph with only
+    // empty lists (e.g. a TVM subgraph with no cycles and no SNR) is not offered.
+    const keysWithData = (dataObj) => Object.keys(dataObj).filter(
+        k => Array.isArray(dataObj[k]) ? dataObj[k].length > 0 : !!dataObj[k]);
     const allKeys = new Set([
-        ...(hasCycles   ? Object.keys(CYCLES_DATA)   : []),
-        ...(hasMemory   ? Object.keys(MEMORY_DATA)   : []),
-        ...(hasMetrics  ? Object.keys(METRICS_DATA)  : []),
+        ...(hasCycles   ? keysWithData(CYCLES_DATA)   : []),
+        ...(hasMemory   ? keysWithData(MEMORY_DATA)   : []),
+        ...(hasMetrics  ? keysWithData(METRICS_DATA)  : []),
     ]);
-    // TVM subgraphs are not offered in the performance tab selector
-    const isTvmKey = (k) => (TIDL_LAYER_DATA?.[k]?.runtime || 'tidl_rt') === 'tvm_rt';
-    const sortedKeys = [...allKeys].filter(k => !isTvmKey(k)).sort((a, b) => parseInt(a) - parseInt(b));
+    const sortedKeys = [...allKeys].sort((a, b) => parseInt(a) - parseInt(b));
     if (sortedKeys.length === 0) {
         show('#per-layer-separator',    false);
         show('#per-layer-selector-row', false);

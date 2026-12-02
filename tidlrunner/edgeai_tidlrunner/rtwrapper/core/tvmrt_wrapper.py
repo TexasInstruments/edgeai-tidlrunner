@@ -107,13 +107,14 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
 
     def _set_tvm_debug_level(self):
         """Derive TVM_DEBUG_LEVEL from the runner's debug_level: 0 -> not set, 1 -> 1,
-        2 and 3 -> 2 (per-node cycles; TVM's own 3 only writes statistics), 4 and above -> 5
-        (tensor traces). Must run before the TVM module is loaded. A TVM_DEBUG_LEVEL exported
+        2 and 3 -> 2 (per-node cycles; TVM's own 3 only writes statistics), 4 and above -> 16
+        (every node traced, which includes the per-layer float traces). Must run before the
+        TVM module is loaded. A TVM_DEBUG_LEVEL exported
         by the user (not set by us earlier in this process) always wins."""
         if 'TVM_DEBUG_LEVEL' in os.environ and self._TVM_LEVEL_SENTINEL not in os.environ:
             return
         level = self.kwargs['runtime_options'].get('debug_level', 0) or 0
-        tvm_level = 0 if level <= 0 else (1 if level == 1 else (2 if level <= 3 else 5))
+        tvm_level = 0 if level <= 0 else (1 if level == 1 else (2 if level <= 3 else 16))
         if tvm_level == 0:
             os.environ.pop('TVM_DEBUG_LEVEL', None)
             os.environ.pop(self._TVM_LEVEL_SENTINEL, None)
@@ -292,7 +293,7 @@ class TVMRuntimeWrapper(BaseRuntimeWrapper):
         if self.kwargs.get('target_machine') == presets.TargetMachineType.TARGET_MACHINE_EVM:
             stats_dict['tvm_copy_time'] = self._measured_copy_time()
         if os.environ.get('TVM_DEBUG_LEVEL') != '2':
-            return stats_dict   # other levels (e.g. inspect's 5) distort the cycle counts
+            return stats_dict   # other levels (e.g. inspect's 16) distort the cycle counts
         if self._tidl_ddr_stats_enabled():
             stats_dict['tvm_ddr'] = self._read_tidl_layer_ddr()   # TIDL layers only; TVM C7x ops have no counter
         nodes = self._read_node_cycles()
