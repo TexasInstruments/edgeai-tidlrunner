@@ -30,7 +30,7 @@ To run the examples with real data (needed to check accuracy; random data is eno
 
 | Folder | Contents |
 |---|---|
-| [tidlrunner](./tidlrunner) | The Python package (`tidlrunner-cli`, `tidlrunner-gui`) and its documentation. See its [README](./tidlrunner/README.md). |
+| [tidlrunner](./tidlrunner) | Python package with `tidlrunner-cli` and `tidlrunner-gui` interfaces and its documentation. See its [README](./tidlrunner/README.md). |
 | [scripts](./scripts) | Benchmark wrapper scripts (`run_benchmark_*.sh`) for preset-based runs of the model zoo configs. |
 | [data/configs](./data/configs) | Config files: [modelzoo](./data/configs/modelzoo/) and [samples](./data/configs/samples/). |
 | [examples](./examples) | Example scripts, including dataset download. |

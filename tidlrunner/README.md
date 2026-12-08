@@ -6,9 +6,9 @@ For setup, usage and the documentation index, see the [repository README](../REA
 
 ## Entry points
 
-Installed with the package:
+Following interfaces are available in this package:
 * `tidlrunner-cli`: command-line interface. Accepts command-line arguments or config files. This is the recommended interface. See the [user guide](docs/user_guide.md).
-* `tidlrunner-gui`: optional GUI (install with the `gui` extra).
+* `tidlrunner-gui`: optional GUI interface.
 * Python import: `edgeai_tidlrunner`.
 
 ## Package structure
