@@ -560,9 +560,7 @@ class DetectionFilter():
                         if self.detection_keep_top_k is True else self.detection_keep_top_k
             assert detection_keep_top_k is not None, f'invalid values of detection_keep_top_k: {detection_keep_top_k} in {__file__}'
             if bbox.shape[0] > detection_keep_top_k:
-                bbox = sorted(bbox, key=lambda b: b[5])
-                bbox = np.stack(bbox, axis=0)
-                bbox = bbox[range(detection_keep_top_k), ...]
+                bbox = bbox[np.argsort(-bbox[:, 5], kind='stable')[:detection_keep_top_k], ...]
             #
         #
         return bbox, info_dict
