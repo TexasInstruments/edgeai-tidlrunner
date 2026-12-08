@@ -22,7 +22,8 @@ classifiers = [
 dependencies = [
     "pyyaml",
     "tqdm",
-    "requests"
+    "requests",
+    "patchelf" # required for patch_onnxrt_execstack.py
 ]
 
 [project.urls]

@@ -90,10 +90,6 @@ pip3 install -e ./tools
 
 
 ######################################################################
-# uninstall onnxruntime and install onnxruntime-tidl along with tidl-tools
-# pip3 uninstall -y onnxruntime onnxruntime-tidl
-
-
 # tidlrunner-tools-download is a script that defined in and installed via tools/pyproject.toml
 # tidlrunner-tools-download - this invokes: python3 tools/tidl_tools_bundle/download.py
 echo "INFO: running: tidlrunner-tools-download..."
@@ -106,3 +102,14 @@ pip3 install -e ./tidlrunner[pc,gui]
 
 #######################################################################
 echo "INFO: completed installation."
+
+#######################################################################
+# Patch onnxruntime executable stack flag for glibc 2.41+ (i.e. Ubuntu 25.04 onwards)
+# This patch can be removed once onnxruntime is updated to a version that has this patch included.
+# https://github.com/jessolmstead/greycard/blob/master/docs/notes/387-no-executable-stack-in-onnx-runtime.md
+# https://github.com/JuliaLang/julia/issues/57250 (not related to onnxruntime, but has a similar issue with executable stack)
+echo "INFO: patching onnxruntime executable stack flag..."
+python3 ./tools/tidl_tools_bundle/patch_onnxrt_execstack.py 
+
+#######################################################################
+echo "INFO: done."
