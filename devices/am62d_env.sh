@@ -5,7 +5,7 @@
 #
 # It exports the vars set_env.py honors when already present (it only fills absent
 # ones), so the wheel-bundled x86 TIDL tools are used instead of the
-# tools/tidl_tools_package download.
+# tools/tidl_tools_bundle download.
 #
 # TIDL tools variant: the 12.2+ wheels bundle a CPU and a GPU (CUDA) build under
 # x86_tidl_tools/AM62D/{cpu,gpu}. AM62D_TIDL_TOOLS=cpu (default) or gpu picks one;
@@ -13,11 +13,11 @@
 # NVIDIA driver (libcuda.so.1).
 #
 # ARM64_GCC_PATH / CGT7X_ROOT resolve to the toolchains inside this repo's
-# tools/tidl_tools_package/bin/ (downloaded by devices/setup_am62d.sh).
+# tools/tidl_tools_bundle/bin/ (downloaded by devices/setup_am62d.sh).
 # Override by exporting either var before sourcing.
 #
 # Prereqs: the dedicated venv (tidlrunner-am62d) with the x86 TVM wheel active,
-# and tools/tidl_tools_package/bin/ populated (run ./devices/setup_am62d.sh once).
+# and tools/tidl_tools_bundle/bin/ populated (run ./devices/setup_am62d.sh once).
 # Full setup: tidlrunner/docs/setup_am62d.md.
 # Usage:
 #   pyenv activate tidlrunner-am62d
@@ -63,8 +63,8 @@ fi
 
 export LD_LIBRARY_PATH="$TIDL_TOOLS_PATH:${LD_LIBRARY_PATH:-}"
 
-# Cross-toolchains from the repo's tidl_tools_package download (setup_runner_pc.sh).
-_TOOLS_BIN="$_REPO_ROOT/tools/tidl_tools_package/bin"
+# Cross-toolchains from the repo's tidl_tools_bundle download (setup_runner_pc.sh).
+_TOOLS_BIN="$_REPO_ROOT/tools/tidl_tools_bundle/bin"
 export ARM64_GCC_PATH="${ARM64_GCC_PATH:-$_TOOLS_BIN/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu}"
 # CGT version must match devices/setup_am62d.sh (_CGT_VER).
 export CGT7X_ROOT="${CGT7X_ROOT:-$_TOOLS_BIN/ti-cgt-c7000_6.2.1.LTS}"

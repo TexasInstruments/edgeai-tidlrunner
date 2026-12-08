@@ -42,7 +42,7 @@ Use the table below to choose the setup script based on target and use-case:
 ./setup_runner_pc.sh
 ```
 
-This will download the tidl_tools in the [tools](../../tools) folder as part of the tidl_tools_package. The actual device-specific tools will be held in the corresponding [bin directory](../../tools/tidl_tools_package/bin/).
+This will download the tidl_tools in the [tools](../../tools) folder as part of the tidl_tools_bundle. The actual device-specific tools will be held in the corresponding [bin directory](../../tools/tidl_tools_bundle/bin/).
 
 ### Setup on PC with GPU-based tidl-tools (faster to run, but has more dependencies)
 
@@ -92,7 +92,7 @@ TIDL_TOOLS_VERSION="11.2.16" ./setup_runner_pc_gpu.sh
 **Note**: This kind of tidl-tools version change may not always work across all versions of tidl-tools. The best practice would be to use the specific git branch corresponding to the tidl-tools that needs to be used - as described in `branching and versioning strategy` above.
 
 #### Environment variables (for information only)
-* tidl-tools require TIDL_TOOLS_PATH and LD_LIBRARY_PATH to be set to the appropriate folder. For example: `tools/tidl_tools_package/bin/<target_device>/tidl_tools`.
+* tidl-tools require TIDL_TOOLS_PATH and LD_LIBRARY_PATH to be set to the appropriate folder. For example: `tools/tidl_tools_bundle/bin/<target_device>/tidl_tools`.
 * This is automatically taken care of when you run **tidlrunner-cli**. More details can be seen in [`restart_with_proper_environment` in rtwrapper](../edgeai_tidlrunner/rtwrapper/set_env.py). See how it is used in [cli.py](../edgeai_tidlrunner/cli.py).
 
 

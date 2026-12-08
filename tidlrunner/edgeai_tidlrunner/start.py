@@ -146,7 +146,7 @@ def start_with_proper_environment(START_CLS=StartRunner, **kwargs):
             command_kwargs = vars(command_args)
             if 'session.target_device' not in command_kwargs:
                 print('INFO: provide target_device argument - this has to match to with your device. eg: --target_device=AM62A')
-                print('INFO: list of supported devices can be found here:\n      https://github.com/TexasInstruments/edgeai/blob/main/edgeai-mpu/readme_sdk.md \n      https://github.com/TexasInstruments/edgeai-tidlrunner/blob/main/tools/tidl_tools_package/download.py#L50')
+                print('INFO: list of supported devices can be found here:\n      https://github.com/TexasInstruments/edgeai/blob/main/edgeai-mpu/readme_sdk.md \n      https://github.com/TexasInstruments/edgeai-tidlrunner/blob/main/tools/tidl_tools_bundle/download.py#L50')
                 exit(0)
 
             start_kwargs = kwargs.copy()

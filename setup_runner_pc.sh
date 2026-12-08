@@ -95,7 +95,7 @@ pip3 install -e ./tools
 
 
 # tidlrunner-tools-download is a script that defined in and installed via tools/pyproject.toml
-# tidlrunner-tools-download - this invokes: python3 tools/tidl_tools_package/download.py
+# tidlrunner-tools-download - this invokes: python3 tools/tidl_tools_bundle/download.py
 echo "INFO: running: tidlrunner-tools-download..."
 TIDL_TOOLS_TYPE=${TIDL_TOOLS_TYPE} TIDL_TOOLS_VERSION=${TIDL_TOOLS_VERSION} tidlrunner-tools-download
 

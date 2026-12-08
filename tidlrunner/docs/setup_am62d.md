@@ -1,6 +1,6 @@
 # Setup for AM62D (TVM toolchain)
 
-AM62D is a device dedicated to audio DL models. Its compile flow differs from the standard [setup](./setup.md): it uses a **TVM wheel** whose bundled `x86_tidl_tools/AM62D` replaces the usual `tools/tidl_tools_package` download, and it offloads to the C7x via the TVM runtime (tvmrt).
+AM62D is a device dedicated to audio DL models. Its compile flow differs from the standard [setup](./setup.md): it uses a **TVM wheel** whose bundled `x86_tidl_tools/AM62D` replaces the usual `tools/tidl_tools_bundle` download, and it offloads to the C7x via the TVM runtime (tvmrt).
 
 Because the TVM wheel (`ti_tvm_am62x`, a TI build of TVM) installs the same `tvm` package as the standard TVM wheel, it would clobber the standard TVM in the main `tidlrunner` venv. Keep the AM62D flow in its own dedicated venv, **`tidlrunner-am62d`**, standalone from any standard `tidlrunner` setup.
 
@@ -12,8 +12,8 @@ Toolchain versions:
 | ---------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | TVM wheel (x86, cp310) | `ti_tvm_am62x-3.0.0` (12.2 public release)   | `tidlrunner-am62d` venv                                                                  |
 | TIDL tools (x86)       | bundled in the wheel, `cpu` and `gpu` builds | `<venv>/lib/python3.10/site-packages/tvm/3rdparty/x86_tidl_tools/AM62D/{cpu,gpu}`        |
-| C7x CGT                | `6.2.1.LTS`                                  | `tools/tidl_tools_package/bin/ti-cgt-c7000_6.2.1.LTS`                                    |
-| ARM GCC                | `15.2.rel1`                                  | `tools/tidl_tools_package/bin/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu` |
+| C7x CGT                | `6.2.1.LTS`                                  | `tools/tidl_tools_bundle/bin/ti-cgt-c7000_6.2.1.LTS`                                    |
+| ARM GCC                | `15.2.rel1`                                  | `tools/tidl_tools_bundle/bin/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu` |
 
 ## 1. Create and activate the dedicated venv
 
@@ -24,7 +24,7 @@ pyenv activate tidlrunner-am62d
 
 ## 2. Run the AM62D setup script
 
-With the venv active, one script installs the ARM GCC 15.2 and C7x CGT 6.2.1.LTS cross-toolchains (into `tools/tidl_tools_package/bin/`, shared with the standard flow and skipped if already present), the TVM wheel, `tidlrunner[pc,audio]` + `tools` + `onnxruntime`, and `tidl_onnx_model_optimizer`. By default it installs the public 12.2 x86 (cp310) wheel from software-dl ([`ti_tvm_am62x-3.0.0-cp310-cp310-linux_x86_64.whl`](https://software-dl.ti.com/mctools/esd/tvm/c7x/am62d/12_2/ti_tvm_am62x-3.0.0-cp310-cp310-linux_x86_64.whl)):
+With the venv active, one script installs the ARM GCC 15.2 and C7x CGT 6.2.1.LTS cross-toolchains (into `tools/tidl_tools_bundle/bin/`, shared with the standard flow and skipped if already present), the TVM wheel, `tidlrunner[pc,audio]` + `tools` + `onnxruntime`, and `tidl_onnx_model_optimizer`. By default it installs the public 12.2 x86 (cp310) wheel from software-dl ([`ti_tvm_am62x-3.0.0-cp310-cp310-linux_x86_64.whl`](https://software-dl.ti.com/mctools/esd/tvm/c7x/am62d/12_2/ti_tvm_am62x-3.0.0-cp310-cp310-linux_x86_64.whl)):
 
 ```bash
 ./devices/setup_am62d.sh
@@ -36,7 +36,7 @@ To use a local copy or a different wheel (for example a newer RC), point `AM62D_
 AM62D_TVM_WHEEL=/path/to/ti_tvm_am62x-<ver>-cp310-cp310-linux_x86_64.whl ./devices/setup_am62d.sh
 ```
 
-C7x CGT 6.2.1.LTS is a public release, so the script downloads it from dr-download ([installer](https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/6.2.1.LTS/ti_cgt_c7000_6.2.1.LTS_linux-x64_installer.bin)) if it is not already under `tools/tidl_tools_package/bin/`. (For internal CGT drops that are not on dr-download, stage the `ti_cgt_c7000_<ver>_linux-x64_installer.bin` under that same directory before running the script and it will run the unattended installer from there.)
+C7x CGT 6.2.1.LTS is a public release, so the script downloads it from dr-download ([installer](https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-707zYe3Rik/6.2.1.LTS/ti_cgt_c7000_6.2.1.LTS_linux-x64_installer.bin)) if it is not already under `tools/tidl_tools_bundle/bin/`. (For internal CGT drops that are not on dr-download, stage the `ti_cgt_c7000_<ver>_linux-x64_installer.bin` under that same directory before running the script and it will run the unattended installer from there.)
 
 Notes:
 

@@ -9,7 +9,7 @@
 #   source devices/am62d_env.sh              # per shell, see that file
 #
 # It installs both cross-toolchains this flow needs into
-# tools/tidl_tools_package/bin/ — ARM GCC 15.2 and C7x CGT 6.2.1.LTS, each
+# tools/tidl_tools_bundle/bin/ — ARM GCC 15.2 and C7x CGT 6.2.1.LTS, each
 # skipped if already present — the x86 TVM wheel (force-reinstall so it wins
 # over any resolved tvm), tidlrunner[pc,audio] + tools + onnxruntime, and
 # tidl_onnx_model_optimizer (which this flow needs but the standard
@@ -53,7 +53,7 @@ if [ -n "$_VENV_NAME" ] && [[ "$_VENV_NAME" != *am62d* ]]; then
     echo "         expected something containing 'am62d' (e.g. tidlrunner-am62d)."
 fi
 
-_TOOLS_BIN="$_REPO_ROOT/tools/tidl_tools_package/bin"
+_TOOLS_BIN="$_REPO_ROOT/tools/tidl_tools_bundle/bin"
 mkdir -p "$_TOOLS_BIN"
 
 # ARM GCC 15.2 cross-toolchain — am62d_env.sh points ARM64_GCC_PATH here.

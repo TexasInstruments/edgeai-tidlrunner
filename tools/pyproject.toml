@@ -3,9 +3,9 @@ requires = ["setuptools>=42", "wheel", "pyyaml", "tqdm"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tidl-tools-package"
+name = "tidl-tools-bundle"
 version = "11.2.16"
-description = "TIDL tools package for edgeai-tidlrunner"
+description = "TIDL tools bundle for edgeai-tidlrunner"
 authors = [
     { name = "EdgeAI, TIDL & Analytics Algo Teams", email = "edgeai-dev@list.ti.com" }
 ]
@@ -32,7 +32,7 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["tidl_tools_package*"]
+include = ["tidl_tools_bundle*"]
 
 [project.scripts]
-tidlrunner-tools-download = "tidl_tools_package.download:main"
+tidlrunner-tools-download = "tidl_tools_bundle.download:main"

@@ -255,20 +255,20 @@ This gets printed during compilation:
 
 ```
 
-You can also find this in the downloaded `tidl_tools_package`:
+You can also find this in the downloaded `tidl_tools_bundle`:
 
 ```bash
-file ./tools/tidl_tools_package/bin/AM62A/tidl_tools
-./tools/tidl_tools_package/bin/AM62A/tidl_tools: symbolic link to 11_02_16_00/tidl_tools
+file ./tools/tidl_tools_bundle/bin/AM62A/tidl_tools
+./tools/tidl_tools_bundle/bin/AM62A/tidl_tools: symbolic link to 11_02_16_00/tidl_tools
 ```
 
 This shows that the installed tools default to version 11_02_16_00 (which should have an equivalently tagged release through [edgeai-tidl-tools repo](https://github.com/TexasInstruments/edgeai-tidl-tools/releases)). It is okay to have multiple tools installed at this location, and either manually set TIDL_TOOLS_PATH in your environment or change the symbolic link above to point to your chosen tidl_tools directory.
 
 ###### How do I use a specific TIDL version with these tools?
 
-The versioned tidl-tools will be downloaded as part of the installation process to [tools/tidl_tools_package](../../tools/tidl_tools_package) under `bin/$SOC`. Multiple versions can reside here at the same time, and can be explicitly set with the `TIDL_TOOLS_PATH` environment variable.
+The versioned tidl-tools will be downloaded as part of the installation process to [tools/tidl_tools_bundle](../../tools/tidl_tools_bundle) under `bin/$SOC`. Multiple versions can reside here at the same time, and can be explicitly set with the `TIDL_TOOLS_PATH` environment variable.
 
-A different set of tools for a specific version can be downloaded using the appropriate PC-side setup scripts, e.g. [setup_runner_pc.sh](../../setup_runner_pc.sh) with environment variable `TIDL_TOOLS_VERSION` set using the major.minor version in X.Y form, e.g., "11.1" or "10.0". See [tidl_tools_package's download.py script](../../tools/tidl_tools_package/download.py). Multiple tools packages can be held locally, but they may require different runtime versions, so it is advised to have a virtual Python environment to distinguish them.
+A different set of tools for a specific version can be downloaded using the appropriate PC-side setup scripts, e.g. [setup_runner_pc.sh](../../setup_runner_pc.sh) with environment variable `TIDL_TOOLS_VERSION` set using the major.minor version in X.Y form, e.g., "11.1" or "10.0". See [tidl_tools_bundle's download.py script](../../tools/tidl_tools_bundle/download.py). Multiple tools packages can be held locally, but they may require different runtime versions, so it is advised to have a virtual Python environment to distinguish them.
 
 ###### Can I have multiple versions of tidl-tools installed?
 
@@ -277,7 +277,7 @@ Yes, but using a version other than the default tools will require setting the T
 You can change the default path by modifying the symbolic link within a target device's directory, like so:
 
 ```bash
-ln -sf tools/tidl_tools_package/bin/AM62A/11_02_16_00/tidl_tools tools/tidl_tools_package/bin/AM62A/tidl_tools
+ln -sf tools/tidl_tools_bundle/bin/AM62A/11_02_16_00/tidl_tools tools/tidl_tools_bundle/bin/AM62A/tidl_tools
 ```
 
 ## Errors on the target processor / EVM

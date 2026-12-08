@@ -208,7 +208,7 @@ All those devices are supported by this tool. A specific device can be specified
 tidlrunner-cli compile --config_path data/configs/samples/models/vision/classification/imagenet1k/torchvision/mobilenet_v2_tv_config.yaml --target_device TDA4VH
 ```
 
-If you need more details, please refer to [this script that downloads tidl_tools](../../tools/tidl_tools_package/download.py).
+If you need more details, please refer to [this script that downloads tidl_tools](../../tools/tidl_tools_bundle/download.py).
 
 
 ## Advanced Documentation (for experts)

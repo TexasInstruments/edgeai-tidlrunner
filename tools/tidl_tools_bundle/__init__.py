@@ -34,11 +34,11 @@ from .version import __version__
 
 def get_tidl_tools_path(target_device):
     """
-    Returns the path to the TIDL tools package based on the target device.
+    Returns the path to the TIDL tools bundle based on the target device.
     target_device must be specified.
     """
     assert target_device is not None, "ERROR: Target device must be specified"
     
-    tidl_tools_package_base = os.path.dirname(os.path.abspath(__file__))
-    tidl_tools_path = os.path.join(tidl_tools_package_base, 'bin', target_device, 'tidl_tools')
+    tidl_tools_bundle_base = os.path.dirname(os.path.abspath(__file__))
+    tidl_tools_path = os.path.join(tidl_tools_bundle_base, 'bin', target_device, 'tidl_tools')
     return tidl_tools_path

@@ -38,20 +38,20 @@ from colorama import Fore, Back, Style
 from .core import presets
 
 def set_env(**kwargs):
-  import tidl_tools_package
+  import tidl_tools_bundle
 
   print("INFO: Setting environment variables for TIDL Runner: {}".format(kwargs))
 
   if 'TIDL_TOOLS_PATH' not in os.environ or 'LD_LIBRARY_PATH' not in os.environ:
     try:
-      tidl_tools_path = tidl_tools_package.get_tidl_tools_path(kwargs['target_device'])
+      tidl_tools_path = tidl_tools_bundle.get_tidl_tools_path(kwargs['target_device'])
       tidl_tools_path = os.path.abspath(tidl_tools_path)
       os.environ['TIDL_TOOLS_PATH'] = tidl_tools_path
       print('INFO: TIDL_TOOLS_PATH is set to:', os.environ['TIDL_TOOLS_PATH'])
       os.environ['LD_LIBRARY_PATH'] = ":" + tidl_tools_path + ":" + os.environ.get('LD_LIBRARY_PATH', '')        
       print('INFO: LD_LIBRARY_PATH is set to:', os.environ['LD_LIBRARY_PATH'])      
     except:
-      raise RuntimeError("tidl_tools_package not found. Please ensure it is installed correctly.")
+      raise RuntimeError("tidl_tools_bundle not found. Please ensure it is installed correctly.")
 
   if 'TIDL_RT_ONNX_VARDIM' not in os.environ:
     print("INFO: setting TIDL_RT_ONNX_VARDIM to 1")
@@ -208,10 +208,10 @@ if __name__ == "__main__":
   # It configures paths for TIDL tools, artifacts, and other necessary settings
   # It also updates the TVM artifacts symlinks based on the target device and machine
   # This is essential for running TIDL models on different platforms
-  # Ensure that the TIDL tools package is installed and accessible in the environment
+  # Ensure that the TIDL tools bundle is installed and accessible in the environment
   # The script can be run directly or imported as a module in other scripts
   # It is designed to be run in a Linux environment with Python 3.x
-  # The script assumes that the TIDL tools package is available in the specified path
+  # The script assumes that the TIDL tools bundle is available in the specified path
   # It also assumes that the necessary environment variables are set correctly
   # If any required environment variable is not set, it will use default values  
   main()

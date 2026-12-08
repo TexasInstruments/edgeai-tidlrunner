@@ -87,10 +87,10 @@ def _create_symlink(src, dest):
         print(f'WARNING: symlink {src} -> {dest} - failed')
 
 
-def _make_target_device_symlinks(tidl_tools_package_bin_path, target_device_map):
+def _make_target_device_symlinks(tidl_tools_bundle_bin_path, target_device_map):
     """Create symlinks for target device aliases."""
     cur_dir = os.getcwd()
-    os.chdir(tidl_tools_package_bin_path)
+    os.chdir(tidl_tools_bundle_bin_path)
     for k, vlist in target_device_map.items():
         for v in vlist:
             if k != v and os.path.exists(k):
@@ -322,40 +322,40 @@ def download_and_extract_archive(
 
 
 ###############################################################################
-def download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base):
+def download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base):
     """Download and install ARM GCC toolchain required for TVM."""
     print("INFO: installing gcc arm required for tvm...")
     GCC_ARM_AARCH64_NAME = "arm-gnu-toolchain-13.2.Rel1-x86_64-aarch64-none-linux-gnu"
     GCC_ARM_AARCH64_FILE = f"arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
     GCC_ARM_AARCH64_PATH = f"{gcc_arm_download_base}/{GCC_ARM_AARCH64_FILE}"
-    print(f"INFO: installing {tidl_tools_package_bin_path}/{GCC_ARM_AARCH64_NAME}")
-    if not os.path.exists(os.path.join(tidl_tools_package_bin_path, GCC_ARM_AARCH64_NAME)):
-        if not os.path.exists(os.path.join(tidl_tools_package_bin_path, GCC_ARM_AARCH64_FILE)):
-            download_url(GCC_ARM_AARCH64_PATH, tidl_tools_package_bin_path)
-        extract_archive(os.path.join(tidl_tools_package_bin_path, GCC_ARM_AARCH64_FILE), tidl_tools_package_bin_path)
+    print(f"INFO: installing {tidl_tools_bundle_bin_path}/{GCC_ARM_AARCH64_NAME}")
+    if not os.path.exists(os.path.join(tidl_tools_bundle_bin_path, GCC_ARM_AARCH64_NAME)):
+        if not os.path.exists(os.path.join(tidl_tools_bundle_bin_path, GCC_ARM_AARCH64_FILE)):
+            download_url(GCC_ARM_AARCH64_PATH, tidl_tools_bundle_bin_path)
+        extract_archive(os.path.join(tidl_tools_bundle_bin_path, GCC_ARM_AARCH64_FILE), tidl_tools_bundle_bin_path)
 
 
-def download_cgt_c7x(tidl_tools_package_bin_path, c7x_compiler_version, c7x_compiler_download_base):
+def download_cgt_c7x(tidl_tools_bundle_bin_path, c7x_compiler_version, c7x_compiler_download_base):
     """Download and install C7x CGT compiler for TVM."""
     print("INFO: installing C7x CGT compiler for tvm...")
     CGT7X_NAME = f"ti-cgt-c7000_{c7x_compiler_version}"
     CGT7X_FILE = f"ti_cgt_c7000_{c7x_compiler_version}_linux-x64_installer.bin"
     CGT7X_PATH = f"{c7x_compiler_download_base}/{c7x_compiler_version}/{CGT7X_FILE}"
-    print(f"INFO: installing {tidl_tools_package_bin_path}/{CGT7X_NAME}")
-    if not os.path.exists(os.path.join(tidl_tools_package_bin_path, CGT7X_NAME)):
-        if not os.path.exists(os.path.join(tidl_tools_package_bin_path, CGT7X_FILE)):
-            download_url(CGT7X_PATH, tidl_tools_package_bin_path)
+    print(f"INFO: installing {tidl_tools_bundle_bin_path}/{CGT7X_NAME}")
+    if not os.path.exists(os.path.join(tidl_tools_bundle_bin_path, CGT7X_NAME)):
+        if not os.path.exists(os.path.join(tidl_tools_bundle_bin_path, CGT7X_FILE)):
+            download_url(CGT7X_PATH, tidl_tools_bundle_bin_path)
         
         # Make the installer executable
-        installer_path = os.path.join(tidl_tools_package_bin_path, CGT7X_FILE)
+        installer_path = os.path.join(tidl_tools_bundle_bin_path, CGT7X_FILE)
         os.chmod(installer_path, 0o755)
         # Run the installer
-        subprocess.run([installer_path, '--mode', 'unattended', '--prefix', tidl_tools_package_bin_path], check=True)
+        subprocess.run([installer_path, '--mode', 'unattended', '--prefix', tidl_tools_bundle_bin_path], check=True)
 
 
 def download_tidl_tools(download_url, download_path, **tidl_version_dict):
-    """Download and set up TIDL tools package."""
-    print("INFO: installing tidl_tools_package...")
+    """Download and set up TIDL tools bundle."""
+    print("INFO: installing tidl_tools_bundle...")
     GCC_ARM_AARCH64_NAME = "arm-gnu-toolchain-13.2.Rel1-x86_64-aarch64-none-linux-gnu"
     CGT7X_NAME = f"ti-cgt-c7000_{tidl_version_dict.get('c7x_compiler_version', '5.0.0.LTS')}"
 
@@ -394,8 +394,8 @@ def download_tidl_tools(download_url, download_path, **tidl_version_dict):
 
 
 ###############################################################################
-def download_tidl_tools_package_11_02_16(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 11.2.16"""
+def download_tidl_tools_bundle_11_02_16(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 11.2.16"""
     expected_tools_version = ("11.2.16",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -409,9 +409,9 @@ def download_tidl_tools_package_11_02_16(install_path, tools_version, tools_type
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
-    download_cgt_c7x(tidl_tools_package_bin_path, c7x_compiler_version, c7x_compiler_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
+    download_cgt_c7x(tidl_tools_bundle_bin_path, c7x_compiler_version, c7x_compiler_download_base)
     
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -427,17 +427,17 @@ def download_tidl_tools_package_11_02_16(install_path, tools_version, tools_type
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_11.2.16.txt'))
     return requirements_file
 
 
 ###############################################################################
-def download_tidl_tools_package_11_02(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 11.2"""
+def download_tidl_tools_bundle_11_02(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 11.2"""
     expected_tools_version = ("11.2",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -451,9 +451,9 @@ def download_tidl_tools_package_11_02(install_path, tools_version, tools_type, t
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
-    download_cgt_c7x(tidl_tools_package_bin_path, c7x_compiler_version, c7x_compiler_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
+    download_cgt_c7x(tidl_tools_bundle_bin_path, c7x_compiler_version, c7x_compiler_download_base)
     
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -469,17 +469,17 @@ def download_tidl_tools_package_11_02(install_path, tools_version, tools_type, t
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_11.2.txt'))
     return requirements_file
 
 
 ###############################################################################
-def download_tidl_tools_package_11_02_17(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 11.2.17"""
+def download_tidl_tools_bundle_11_02_17(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 11.2.17"""
     expected_tools_version = ("11.2.17",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -492,8 +492,8 @@ def download_tidl_tools_package_11_02_17(install_path, tools_version, tools_type
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
 
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -509,17 +509,17 @@ def download_tidl_tools_package_11_02_17(install_path, tools_version, tools_type
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_11.2.17.txt'))
     return requirements_file
 
 
 ###############################################################################
-def download_tidl_tools_package_11_01(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 11.1"""
+def download_tidl_tools_bundle_11_01(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 11.1"""
     expected_tools_version = ("11.1",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -532,8 +532,8 @@ def download_tidl_tools_package_11_01(install_path, tools_version, tools_type, t
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
 
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -549,17 +549,17 @@ def download_tidl_tools_package_11_01(install_path, tools_version, tools_type, t
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_11.1.txt'))
     return requirements_file
 
 
 ###############################################################################
-def download_tidl_tools_package_11_00(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 11.0"""
+def download_tidl_tools_bundle_11_00(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 11.0"""
     expected_tools_version = ("11.0",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -572,8 +572,8 @@ def download_tidl_tools_package_11_00(install_path, tools_version, tools_type, t
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path)
 
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -589,17 +589,17 @@ def download_tidl_tools_package_11_00(install_path, tools_version, tools_type, t
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_11.0.txt'))
     return requirements_file
 
 
 ###############################################################################
-def download_tidl_tools_package_10_01(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 10.1"""
+def download_tidl_tools_bundle_10_01(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 10.1"""
     expected_tools_version = ("10.1",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -612,8 +612,8 @@ def download_tidl_tools_package_10_01(install_path, tools_version, tools_type, t
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
 
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -629,16 +629,16 @@ def download_tidl_tools_package_10_01(install_path, tools_version, tools_type, t
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_10.1.txt'))
     return requirements_file
 
 
-def download_tidl_tools_package_10_00(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
-    """Download TIDL tools package version 10.0"""
+def download_tidl_tools_bundle_10_00(install_path, tools_version, tools_type, tidl_tools_download_base, gcc_arm_download_base, c7x_compiler_download_base):
+    """Download TIDL tools bundle version 10.0"""
     expected_tools_version = ("10.0",)
     assert tools_version in expected_tools_version, f"ERROR: incorrect tools_version passed:{tools_version} - expected:{expected_tools_version}"
     tidl_tools_version_name = tools_version
@@ -651,8 +651,8 @@ def download_tidl_tools_package_10_00(install_path, tools_version, tools_type, t
     print(f"INFO: and see if you need to update the TIDL firmware on device: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/scripts/setup/README.md")
     time.sleep(5)
 
-    tidl_tools_package_bin_path = os.path.join(install_path, 'bin')
-    download_arm_gcc(tidl_tools_package_bin_path, gcc_arm_download_base)
+    tidl_tools_bundle_bin_path = os.path.join(install_path, 'bin')
+    download_arm_gcc(tidl_tools_bundle_bin_path, gcc_arm_download_base)
 
     tidl_tools_type_suffix = ("_gpu" if isinstance(tools_type, str) and "gpu" in tools_type else "")
     target_soc_download_urls = {
@@ -668,23 +668,23 @@ def download_tidl_tools_package_10_00(install_path, tools_version, tools_type, t
     for target_soc in target_soc_download_urls:
         download_url_base = target_soc_download_urls[target_soc]
         download_url = f"{download_url_base}/tidl_tools{tidl_tools_type_suffix}.tar.gz"
-        download_path = os.path.join(tidl_tools_package_bin_path, target_soc, tidl_tools_release_id)
+        download_path = os.path.join(tidl_tools_bundle_bin_path, target_soc, tidl_tools_release_id)
         download_tidl_tools(download_url, download_path, **tidl_version_dict, target_device=target_soc)
     
-    _make_target_device_symlinks(tidl_tools_package_bin_path, TARGET_DEVICE_MAP)
+    _make_target_device_symlinks(tidl_tools_bundle_bin_path, TARGET_DEVICE_MAP)
     requirements_file = os.path.realpath(os.path.join(os.path.dirname(__file__), f'requirements/requirements_10.0.txt'))
     return requirements_file
 
 
 ###############################################################################
-down_tidl_tools_package_dict = {
-    "11.2.16": download_tidl_tools_package_11_02_16,
-    "11.2": download_tidl_tools_package_11_02,
-    "11.2.17": download_tidl_tools_package_11_02_17,
-    "11.1": download_tidl_tools_package_11_01,
-    "11.0": download_tidl_tools_package_11_00,
-    "10.1": download_tidl_tools_package_10_01,
-    "10.0": download_tidl_tools_package_10_00,
+down_tidl_tools_bundle_dict = {
+    "11.2.16": download_tidl_tools_bundle_11_02_16,
+    "11.2": download_tidl_tools_bundle_11_02,
+    "11.2.17": download_tidl_tools_bundle_11_02_17,
+    "11.1": download_tidl_tools_bundle_11_01,
+    "11.0": download_tidl_tools_bundle_11_00,
+    "10.1": download_tidl_tools_bundle_10_01,
+    "10.0": download_tidl_tools_bundle_10_00,
 }
 
 
@@ -692,13 +692,13 @@ def setup_tidl_tools(install_path, tools_version, tools_type, **kwargs):
     """Set up TIDL tools with the specified version and type."""
     print(f"INFO: setup_tidl_tools kwargs: {kwargs}")
 
-    assert tools_version in down_tidl_tools_package_dict.keys(), f"ERROR: unknown tools_version provided: {tools_version} at {__file__}"
-    down_tidl_tools_package_func = down_tidl_tools_package_dict[tools_version]
+    assert tools_version in down_tidl_tools_bundle_dict.keys(), f"ERROR: unknown tools_version provided: {tools_version} at {__file__}"
+    down_tidl_tools_bundle_func = down_tidl_tools_bundle_dict[tools_version]
 
     try:
-        requirements_file = down_tidl_tools_package_func(install_path, tools_version, tools_type, **kwargs)
+        requirements_file = down_tidl_tools_bundle_func(install_path, tools_version, tools_type, **kwargs)
     except Exception as e:
-        print(f"ERROR: download_tidl_tools_package failed for version: {tools_version} - {e}")
+        print(f"ERROR: download_tidl_tools_bundle failed for version: {tools_version} - {e}")
         traceback.print_exc()
         raise
     
