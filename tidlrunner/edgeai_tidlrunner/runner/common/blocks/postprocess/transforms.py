@@ -653,7 +653,7 @@ class LogitsToLabelScore():
                 confidence_score = confidence_score[...,self.background_class_id+1:]
             
             if self.objectness_index is not None:
-                objectness_tensor = tensor_list[...,self.objectness_index]
+                objectness_tensor = tensor_list[...,self.objectness_index].reshape(-1, 1)
                 objectness_score = self.score_fn(objectness_tensor) if self.score_fn else objectness_tensor
                 confidence_score = confidence_score * objectness_score
                 
@@ -667,7 +667,7 @@ class LogitsToLabelScore():
 
             if self.objectness_index is not None:
                 objectness_tensor = tensor_list[self.objectness_index]
-                objectness_score = self.score_fn(objectness_score) if self.score_fn else objectness_score
+                objectness_score = self.score_fn(objectness_tensor) if self.score_fn else objectness_tensor
                 confidence_score = confidence_score * objectness_score
 
         if self.background_class_id == -1:  
